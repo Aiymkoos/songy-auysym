@@ -11,10 +11,11 @@ import os
 from pathlib import Path
 
 LANGUAGES = ("kk", "ru")
+REVISION = 3   # при изменении значений по умолчанию старые настройки обновляются
 
 # Допустимые значения для переключателей в меню настроек.
-VOLUME_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
-SENSITIVITY_STEPS = (0.075, 0.13, 0.21, 0.32)
+VOLUME_STEPS = (0.0, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)
+SENSITIVITY_STEPS = (0.1, 0.15, 0.2, 0.28, 0.38)
 FOV_STEPS = (70, 78, 86, 94)
 BRIGHTNESS_STEPS = (0.85, 1.0, 1.15, 1.3)
 
@@ -22,13 +23,15 @@ BRIGHTNESS_STEPS = (0.85, 1.0, 1.15, 1.3)
 @dataclass
 class Settings:
     language: str = "kk"
-    volume: float = 0.75
-    sensitivity: float = 0.13
+    volume: float = 0.55
+    sensitivity: float = 0.2
     fov: int = 78
     brightness: float = 1.0
     fullscreen: bool = False
-    smooth_mouse: bool = True
+    smooth_mouse: bool = False
     subtitles: bool = True
+    objective_marker: bool = True
+    revision: int = REVISION
 
     def save(self, path: Path) -> None:
         """Атомарно записывает настройки (через временный файл)."""
@@ -57,6 +60,12 @@ class Settings:
             # bool является подклассом int, поэтому типы сравниваются строго.
             if type(value) is type(default) or (isinstance(default, float) and type(value) is int):
                 setattr(result, field.name, type(default)(value))
+        if data.get("revision", 1) < REVISION:
+            # Новые значения по умолчанию: тише звук, отзывчивее мышь.
+            fresh = cls()
+            result.volume, result.sensitivity = fresh.volume, fresh.sensitivity
+            result.smooth_mouse = fresh.smooth_mouse
+            result.revision = REVISION
         if result.language not in LANGUAGES:
             result.language = "kk"
         result.volume = min(1.0, max(0.0, result.volume))

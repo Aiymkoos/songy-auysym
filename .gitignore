@@ -7,3 +7,4 @@ qa/
 *.tmp
 .pytest_cache/
 *.log
+assets_src/

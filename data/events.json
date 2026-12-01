@@ -1,142 +1,475 @@
 {
   "phases": [
-    {"steps": [18, 20], "mains": 0.2, "emergency": true, "ambient": 0.1, "note": "сеть отключена реле Р-04, работает резерв"},
-    {"steps": [23, 23], "mains": 0.55, "emergency": true, "ambient": 0.16, "note": "вентилятор стоит, в подвале шаги"},
-    {"steps": [35, 35], "mains": 1.0, "emergency": true, "ambient": 0.13, "note": "финал: аварийные лампы над выходом"}
+    {
+      "steps": [
+        18,
+        20
+      ],
+      "mains": 0.2,
+      "emergency": true,
+      "ambient": 0.1,
+      "note": "сеть отключена реле Р-04, работает резерв"
+    },
+    {
+      "steps": [
+        23,
+        23
+      ],
+      "mains": 0.55,
+      "emergency": true,
+      "ambient": 0.16,
+      "note": "вентилятор стоит, в подвале шаги"
+    },
+    {
+      "steps": [
+        36,
+        36
+      ],
+      "mains": 1.0,
+      "emergency": true,
+      "ambient": 0.13,
+      "note": "финал: аварийные лампы над выходом"
+    },
+    {
+      "steps": [
+        31,
+        31
+      ],
+      "mains": 0.5,
+      "emergency": false,
+      "ambient": 0.12,
+      "note": "последний час: объект на резерве"
+    }
   ],
   "changes": [
-    {"from": 8, "seal": "Б-14", "footprints": true, "note": "пломба сменила номер, к складу ведут мокрые следы"},
-    {"from": 14, "coat": true, "note": "после звонка на стуле в караулке висит синее пальто"},
-    {"from": 27, "badge": "А. САРСЕН    /    ПОСТ 17", "note": "на табеле второй пропуск"}
+    {
+      "from": 8,
+      "seal": "Б-14",
+      "footprints": true,
+      "note": "пломба сменила номер, к складу ведут мокрые следы"
+    },
+    {
+      "from": 14,
+      "coat": true,
+      "note": "после звонка на стуле в караулке висит синее пальто"
+    },
+    {
+      "from": 27,
+      "badge": "А. САРСЕН    /    ПОСТ 17",
+      "note": "на табеле второй пропуск"
+    }
   ],
   "events": [
     {
       "id": "arrival",
-      "steps": [0, 0],
+      "steps": [
+        0,
+        0
+      ],
       "delay": 0.4,
       "actions": [
-        {"t": 0.0, "do": "sound", "name": "engine", "volume": 0.75},
-        {"t": 0.6, "do": "subtitle", "seconds": 4.5,
-         "text": {"ru": "[Автобус уходит. Дверь за спиной закрывается.]", "kk": "[Автобус кетіп барады. Арттағы есік жабылады.]"}}
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "engine",
+          "volume": 0.75
+        },
+        {
+          "t": 0.6,
+          "do": "subtitle",
+          "seconds": 4.5,
+          "text": {
+            "ru": "[Автобус уходит. Дверь за спиной закрывается.]",
+            "kk": "[Автобус кетіп барады. Арттағы есік жабылады.]"
+          }
+        }
       ]
     },
     {
       "id": "first-flicker",
-      "steps": [3, 6],
+      "steps": [
+        3,
+        6
+      ],
       "zone": "C",
       "delay": 2.5,
       "actions": [
-        {"t": 0.0, "do": "flicker", "lamps": "C", "seconds": 1.5, "depth": 0.92},
-        {"t": 0.0, "do": "sound", "name": "buzz", "at": [-2, 0, 3.4], "volume": 0.9},
-        {"t": 0.3, "do": "subtitle", "seconds": 3.0,
-         "text": {"ru": "[Лампы в коридоре трещат]", "kk": "[Дәліздегі шамдар шытырлайды]"}}
+        {
+          "t": 0.0,
+          "do": "flicker",
+          "lamps": "C",
+          "seconds": 1.5,
+          "depth": 0.92
+        },
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "buzz",
+          "at": [
+            -2,
+            0,
+            3.4
+          ],
+          "volume": 0.9
+        },
+        {
+          "t": 0.3,
+          "do": "subtitle",
+          "seconds": 3.0,
+          "text": {
+            "ru": "[Лампы в коридоре трещат]",
+            "kk": "[Дәліздегі шамдар шытырлайды]"
+          }
+        }
       ]
     },
     {
       "id": "sensor-trip",
-      "steps": [8, 9],
+      "steps": [
+        8,
+        9
+      ],
       "zone": "W",
-      "near": [-0.5, 3.55, 7.0],
+      "near": [
+        -0.5,
+        3.55,
+        7.0
+      ],
       "delay": 0.3,
       "actions": [
-        {"t": 0.0, "do": "sensor", "seconds": 4.5},
-        {"t": 0.0, "do": "sound", "name": "beep", "at": [-0.5, 3.55, 1.4], "volume": 1.0},
-        {"t": 0.2, "do": "fear", "amount": 0.35},
-        {"t": 0.4, "do": "subtitle", "seconds": 4.5,
-         "text": {"ru": "[Датчик С-2 срабатывает. В проходе никого.]", "kk": "[С-2 датчигі іске қосылды. Өткелде ешкім жоқ.]"}}
+        {
+          "t": 0.0,
+          "do": "sensor",
+          "seconds": 4.5
+        },
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "beep",
+          "at": [
+            -0.5,
+            3.55,
+            1.4
+          ],
+          "volume": 1.0
+        },
+        {
+          "t": 0.2,
+          "do": "fear",
+          "amount": 0.35
+        },
+        {
+          "t": 0.4,
+          "do": "subtitle",
+          "seconds": 4.5,
+          "text": {
+            "ru": "[Датчик С-2 срабатывает. В проходе никого.]",
+            "kk": "[С-2 датчигі іске қосылды. Өткелде ешкім жоқ.]"
+          }
+        }
       ]
     },
     {
       "id": "corridor-figure",
-      "steps": [10, 12],
+      "steps": [
+        10,
+        12
+      ],
       "zone": "C",
-      "far": [22.0, 0.0, 10.0],
-      "look": [22.0, 0.0, 1.2],
+      "far": [
+        22.0,
+        0.0,
+        10.0
+      ],
+      "look": [
+        22.0,
+        0.0,
+        1.2
+      ],
       "look_cos": 0.94,
       "delay": 0.35,
       "actions": [
-        {"t": 0.0, "do": "phantom", "ahead": 11.0, "vanish": "torch", "seconds": 3.2},
-        {"t": 0.0, "do": "sound", "name": "stinger", "volume": 0.6},
-        {"t": 0.05, "do": "flicker", "lamps": [4, 5], "seconds": 2.6, "depth": 0.95},
-        {"t": 0.1, "do": "fear", "amount": 0.8},
-        {"t": 0.15, "do": "shake", "amount": 0.35}
+        {
+          "t": 0.0,
+          "do": "phantom",
+          "ahead": 11.0,
+          "vanish": "torch",
+          "seconds": 3.2
+        },
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "stinger",
+          "volume": 0.6
+        },
+        {
+          "t": 0.05,
+          "do": "flicker",
+          "lamps": [
+            4,
+            5
+          ],
+          "seconds": 2.6,
+          "depth": 0.95
+        },
+        {
+          "t": 0.1,
+          "do": "fear",
+          "amount": 0.8
+        },
+        {
+          "t": 0.15,
+          "do": "shake",
+          "amount": 0.35
+        }
       ]
     },
     {
       "id": "phone-ring-13",
-      "steps": [13, 13],
+      "steps": [
+        13,
+        13
+      ],
       "no_case": true,
       "delay": 1.5,
       "until_step": true,
       "actions": [
-        {"t": 0.0, "do": "loop", "name": "ring", "at": [-18.6, -1.7, 1.5], "volume": 0.85, "station": "phone"},
-        {"t": 0.4, "do": "subtitle", "seconds": 5.0,
-         "text": {"ru": "[В коридоре звонит внутренний телефон]", "kk": "[Дәліздегі ішкі телефон шырылдап тұр]"}}
+        {
+          "t": 0.0,
+          "do": "loop",
+          "name": "ring",
+          "at": [
+            -18.6,
+            -1.7,
+            1.5
+          ],
+          "volume": 0.85,
+          "station": "phone"
+        },
+        {
+          "t": 0.4,
+          "do": "subtitle",
+          "seconds": 5.0,
+          "text": {
+            "ru": "[В коридоре звонит внутренний телефон]",
+            "kk": "[Дәліздегі ішкі телефон шырылдап тұр]"
+          }
+        }
       ]
     },
     {
       "id": "radio-whisper",
-      "steps": [15, 16],
+      "steps": [
+        15,
+        16
+      ],
       "delay": 22.0,
       "actions": [
-        {"t": 0.0, "do": "sound", "name": "static", "volume": 0.45},
-        {"t": 0.3, "do": "sound", "name": "whisper", "volume": 0.8},
-        {"t": 0.3, "do": "fear", "amount": 0.4},
-        {"t": 0.4, "do": "subtitle", "seconds": 4.5,
-         "text": {"ru": "Рация:  …семнадцатый… не оборачивайтесь…", "kk": "Рация:  …он жетінші… артыңызға қарамаңыз…"}}
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "static",
+          "volume": 0.45
+        },
+        {
+          "t": 0.3,
+          "do": "sound",
+          "name": "whisper",
+          "volume": 0.8
+        },
+        {
+          "t": 0.3,
+          "do": "fear",
+          "amount": 0.4
+        },
+        {
+          "t": 0.4,
+          "do": "subtitle",
+          "seconds": 4.5,
+          "text": {
+            "ru": "Рация:  …семнадцатый… не оборачивайтесь…",
+            "kk": "Рация:  …он жетінші… артыңызға қарамаңыз…"
+          }
+        }
       ]
     },
     {
       "id": "basement-slam",
-      "steps": [21, 22],
+      "steps": [
+        21,
+        22
+      ],
       "zone": "T",
-      "near": [19.0, 7.0, 5.0],
+      "near": [
+        19.0,
+        7.0,
+        5.0
+      ],
       "delay": 0.6,
       "actions": [
-        {"t": 0.0, "do": "sound", "name": "slam", "at": [19.0, 2.0, 1.6], "volume": 1.0},
-        {"t": 0.0, "do": "shake", "amount": 0.55},
-        {"t": 0.05, "do": "flicker", "lamps": "T", "seconds": 1.2, "depth": 0.9},
-        {"t": 0.1, "do": "fear", "amount": 0.55},
-        {"t": 0.3, "do": "subtitle", "seconds": 3.5,
-         "text": {"ru": "[Наверху захлопнулась дверь]", "kk": "[Жоғарыда есік тарс жабылды]"}}
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "slam",
+          "at": [
+            19.0,
+            2.0,
+            1.6
+          ],
+          "volume": 1.0
+        },
+        {
+          "t": 0.0,
+          "do": "shake",
+          "amount": 0.55
+        },
+        {
+          "t": 0.05,
+          "do": "flicker",
+          "lamps": "T",
+          "seconds": 1.2,
+          "depth": 0.9
+        },
+        {
+          "t": 0.1,
+          "do": "fear",
+          "amount": 0.55
+        },
+        {
+          "t": 0.3,
+          "do": "subtitle",
+          "seconds": 3.5,
+          "text": {
+            "ru": "[Наверху захлопнулась дверь]",
+            "kk": "[Жоғарыда есік тарс жабылды]"
+          }
+        }
       ]
     },
     {
       "id": "phone-ring-25",
-      "steps": [25, 25],
+      "steps": [
+        25,
+        25
+      ],
       "no_case": true,
       "delay": 1.5,
       "until_step": true,
       "actions": [
-        {"t": 0.0, "do": "loop", "name": "ring", "at": [-18.6, -1.7, 1.5], "volume": 0.85, "station": "phone"},
-        {"t": 0.4, "do": "subtitle", "seconds": 5.0,
-         "text": {"ru": "[Телефон в коридоре звонит снова]", "kk": "[Дәліздегі телефон қайта шырылдады]"}}
+        {
+          "t": 0.0,
+          "do": "loop",
+          "name": "ring",
+          "at": [
+            -18.6,
+            -1.7,
+            1.5
+          ],
+          "volume": 0.85,
+          "station": "phone"
+        },
+        {
+          "t": 0.4,
+          "do": "subtitle",
+          "seconds": 5.0,
+          "text": {
+            "ru": "[Телефон в коридоре звонит снова]",
+            "kk": "[Дәліздегі телефон қайта шырылдады]"
+          }
+        }
       ]
     },
     {
       "id": "steps-follow",
-      "steps": [26, 27],
+      "steps": [
+        26,
+        27
+      ],
       "zone": "W",
       "delay": 4.0,
       "actions": [
-        {"t": 0.0, "do": "sound", "name": "step", "behind": 3.0, "volume": 0.9},
-        {"t": 0.62, "do": "sound", "name": "step", "behind": 2.8, "volume": 0.95},
-        {"t": 1.24, "do": "sound", "name": "step", "behind": 2.6, "volume": 1.0},
-        {"t": 1.86, "do": "sound", "name": "step", "behind": 2.4, "volume": 1.0},
-        {"t": 2.2, "do": "fear", "amount": 0.5},
-        {"t": 2.4, "do": "subtitle", "seconds": 4.0,
-         "text": {"ru": "[Шаги за спиной замирают вместе с вашими]", "kk": "[Арттағы қадамдар сізбен бірге тоқтайды]"}}
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "step",
+          "behind": 3.0,
+          "volume": 0.9
+        },
+        {
+          "t": 0.62,
+          "do": "sound",
+          "name": "step",
+          "behind": 2.8,
+          "volume": 0.95
+        },
+        {
+          "t": 1.24,
+          "do": "sound",
+          "name": "step",
+          "behind": 2.6,
+          "volume": 1.0
+        },
+        {
+          "t": 1.86,
+          "do": "sound",
+          "name": "step",
+          "behind": 2.4,
+          "volume": 1.0
+        },
+        {
+          "t": 2.2,
+          "do": "fear",
+          "amount": 0.5
+        },
+        {
+          "t": 2.4,
+          "do": "subtitle",
+          "seconds": 4.0,
+          "text": {
+            "ru": "[Шаги за спиной замирают вместе с вашими]",
+            "kk": "[Арттағы қадамдар сізбен бірге тоқтайды]"
+          }
+        }
       ]
     },
     {
       "id": "guard-room-flicker",
-      "steps": [28, 29],
+      "steps": [
+        28,
+        29
+      ],
       "zone": "G",
       "delay": 1.0,
       "actions": [
-        {"t": 0.0, "do": "flicker", "lamps": "G", "seconds": 2.4, "depth": 0.9},
-        {"t": 0.0, "do": "sound", "name": "buzz", "at": [-16.0, 10.0, 3.4], "volume": 0.8},
-        {"t": 0.5, "do": "sound", "name": "whisper", "at": [-19.0, 10.7, 1.2], "volume": 0.5}
+        {
+          "t": 0.0,
+          "do": "flicker",
+          "lamps": "G",
+          "seconds": 2.4,
+          "depth": 0.9
+        },
+        {
+          "t": 0.0,
+          "do": "sound",
+          "name": "buzz",
+          "at": [
+            -16.0,
+            10.0,
+            3.4
+          ],
+          "volume": 0.8
+        },
+        {
+          "t": 0.5,
+          "do": "sound",
+          "name": "whisper",
+          "at": [
+            -19.0,
+            10.7,
+            1.2
+          ],
+          "volume": 0.5
+        }
       ]
     }
   ]

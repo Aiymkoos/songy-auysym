@@ -28,6 +28,9 @@ SITE = read("data/site.json")
 STORY = read("data/night.json")
 CASES = read("data/cases.json")
 SET = read("assets/set.json")
+PROPS = read("data/props.json")["props"]
+# Мебель-модели (data/props.json) тоже мешают пройти.
+SET["blockers"] = SET["blockers"] + [prop["block"] for prop in PROPS if "block" in prop]
 NIGHT = STORY["steps"]
 STEP_INDEX = {step["id"]: i for i, step in enumerate(NIGHT)}
 # Дела привязаны к шагу по идентификатору; для быстрых проверок — номер шага.

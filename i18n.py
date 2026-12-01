@@ -56,7 +56,7 @@ def _restore_base():
     STORY["rules"][:] = copy.deepcopy(_BASE_STORY["rules"])
     STORY["reelPhrase"] = _BASE_STORY["reelPhrase"]
     for chapter, base in zip(STORY["chapters"], _BASE_STORY["chapters"]):
-        chapter[2] = base[2]
+        chapter[2:] = base[2:]
     for key, base in _BASE_STORY["endings"].items():
         STORY["endings"][key][:] = base
     for step, base in zip(NIGHT, _BASE_STORY["steps"]):
@@ -82,10 +82,18 @@ def _apply_overlay(data):
     STORY["reelPhrase"] = data.get("reelPhrase", STORY["reelPhrase"])
     for chapter, name in zip(STORY["chapters"], data.get("chapters", [])):
         chapter[2] = name
+    for chapter, summary in zip(STORY["chapters"], data.get("chapter_summaries", [])):
+        if len(chapter) > 3:
+            chapter[3] = summary
     for key, value in data.get("endings", {}).items():
         if key in STORY["endings"] and len(value) == 3:
             STORY["endings"][key][:] = value
-    for step, text in zip(NIGHT, data.get("steps", [])):
+    steps = data.get("steps", {})
+    for step in NIGHT:
+        # Перевод шагов хранится по id шага (а не по порядку).
+        text = steps.get(step["id"]) if isinstance(steps, dict) else None
+        if not text:
+            continue
         for key in STEP_TEXT_KEYS:
             if key in step and key in text:
                 step[key] = copy.deepcopy(text[key])

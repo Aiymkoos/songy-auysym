@@ -16,24 +16,30 @@ import random
 import gltf
 from direct.filter.FilterManager import FilterManager
 from panda3d.core import (
-    BitMask32, CardMaker, Filename, Geom, GeomNode, GeomTriangles, GeomVertexData,
-    GeomVertexFormat, GeomVertexWriter, LineSegs, NodePath, PNMImage, Point3, Shader,
-    TextNode, Texture, TransparencyAttrib, Vec3, Vec4,
+    BitMask32, CardMaker, ColorWriteAttrib, Filename, FrameBufferProperties, Geom, GeomNode,
+    GeomTriangles, GeomVertexData, GeomVertexFormat, GeomVertexWriter, GraphicsOutput, GraphicsPipe,
+    LineSegs, Mat4, NodePath, PerspectiveLens, PNMImage, Point3, RenderState, SamplerState, Shader,
+    ShaderAttrib, TextNode, Texture, TransparencyAttrib, Vec3, Vec4, WindowProperties,
 )
 
 import i18n
 from lighting import Lights
-from night import ROOT, SET, SITE, STORY, floor_z, zone
+from night import PROPS, ROOT, SET, SITE, floor_z, zone
 
 PLAYER_MASK = BitMask32.bit(0)
 FEED_MASKS = [BitMask32.bit(i + 1) for i in range(4)]
 SENSOR_POS = (-0.5, 3.3, 1.42)
+# Фототекстуры поверхностей (assets/materials, Poly Haven CC0) → имена в scene.frag.
+MATERIALS = {"wall": "wall", "floor": "floor", "lino": "linoleum", "ceil": "ceiling",
+             "metal": "painted_metal", "rust": "rust"}
+GUARD_ROOM = Vec4(-21, -9, 2, 13)
+TV_SCREEN = ((-.182, .182, -.148, .148), (-.072, -.214, .238))   # рамка и центр экрана в модели телевизора
+TORCH_OFFSET = (.24, .05, -.24)   # фонарь в руке: правее и ниже глаз — так видны тени
 # Где стоит фигура на каждом канале камеры (шаги с полем "ghost").
 GHOST_SPOTS = [(-15.6, 8.45, 0), (4.5, 10.3, 0), (-3.5, -9.6, 0), (18.5, 11, -2.7)]
 POSTERS = [
     ("ears", -18.8, 12.86, 2.86, .91, 1.21, 0),
     ("shift", -20.87, 7.3, 2.13, .98, 1.31, 90),
-    ("clock", -11.3, 12.87, 2.84, .76, .76, 0),
     ("relay", -7.88, -8.1, 2.05, .97, 1.30, 90),
     ("ears", 17.1, 19.89, -.77, .93, 1.24, 0),
     ("shift", 13.65, 1.88, 1.98, .9, 1.2, 0),
@@ -220,21 +226,29 @@ class Site:
         version = (gsg.getDriverShaderVersionMajor(), gsg.getDriverShaderVersionMinor())
         # Шейдеры написаны на GLSL 1.30. На старых драйверах игра идёт без них.
         self.shader_ok = gsg.getSupportsBasicShaders() and version >= (1, 30)
+        self.model_shader = None
         self.node = NodePath(gltf.load_model(str(ROOT / "assets/site17.glb")))
         self.node.reparentTo(render)
         self.node.setLightOff()
         render.setShaderInput("emissive", 0.0)
+        render.setShaderInput("lamp_glow", 0.0)
         render.setShaderInput("tick", 0.0)
         render.setShaderInput("torch_pos", Vec3(0))
         render.setShaderInput("torch_dir", Vec3(0, 1, 0))
         render.setShaderInput("torch_on", 0.0)
         render.setShaderInput("visitor", Vec4(0, 0, -50, 0))
         render.setShaderInput("sensor", Vec4(*SENSOR_POS, 0))
+        no_shadow = Texture("no shadow")
+        no_shadow.setup2dTexture(1, 1, Texture.TFloat, Texture.FDepthComponent)
+        render.setShaderInput("torch_shadow", no_shadow)
+        render.setShaderInput("torch_matrix", Mat4.identMat())
+        render.setShaderInput("torch_shadow_on", 0.0)
         self.lights = Lights(render, SET["lamps"], SET["emergency"])
         if self.shader_ok:
             def shader(vert, frag):
                 return Shader.load(Shader.SL_GLSL, filename(ROOT / "assets" / vert), filename(ROOT / "assets" / frag))
             render.setShader(shader("prop.vert", "prop.frag"), 10)
+            self.model_shader = shader("model.vert", "model.frag")
             self.node.setShader(shader("scene.vert", "scene.frag"), 50)
             patina = app.loader.loadTexture(filename(ROOT / "assets/patina.png"))
             patina.setWrapU(Texture.WMRepeat)
@@ -242,6 +256,7 @@ class Site:
             patina.setMinfilter(Texture.FTLinearMipmapLinear)
             self.node.setShaderInput("patina", patina)
             self.node.setShaderInput("floor_light", app.loader.loadTexture(filename(ROOT / "assets/floor-light.png")))
+            self.load_materials()
         self.build_windows()
         self.fan = self.extractor()
         self.build_posters()
@@ -252,18 +267,41 @@ class Site:
         self.changes = {}
         self.build_changes()
         # Фигуры: посетитель на камерах и в погоне, фантом, двойник игрока.
-        self.visitor = silhouette(render)
+        self.visitor = self.figure()
         self.visitor.hide()
-        self.phantom = Phantom(self, silhouette(render))
-        self.double = silhouette(render, coat=(.13, .16, .14), head=(.2, .17, .14))
+        self.phantom = Phantom(self, self.figure())
+        self.double = self.figure(tint=(.62, .78, .62, 1))
         self.double.hide()
         self.ghost_id = None
         self.sensor_until = 0.0
         self.clock = 0.0
         self.build_cctv()
+        self.build_props()
+        self.take_reference()
+        self.build_torch_shadow()
         self.build_filter()
 
     # --- построение сцены --------------------------------------------------
+    def figure(self, tint=None):
+        """Сменщица: реалистичная модель (Microsoft Rocketbox, MIT) в синем пальто.
+
+        Узел смотрит лицом в +Y (как ожидают lookAt в коде). Если модели нет,
+        используется процедурный силуэт.
+        """
+        path = ROOT / "assets/models/stranger/stranger.bam"
+        if not path.exists():
+            return silhouette(self.app.render)
+        if not hasattr(self, "_stranger"):
+            self._stranger = self.app.loader.loadModel(filename(path))
+        root = self.app.render.attachNewNode("stranger")
+        body = self._stranger.copyTo(root)
+        body.setH(180)
+        if self.model_shader:
+            body.setShader(self.model_shader, 40)
+        if tint:
+            body.setColorScale(*tint)
+        return root
+
     def build_windows(self):
         """Окна караулки и склада с видом на ночную промзону."""
         app = self.app
@@ -359,7 +397,7 @@ class Site:
         solid_box(coat, "coat collar", .5, .2, .08, (.08, .11, .22, 1)).setPos(0, .02, 1.12)
         mitten = solid_box(coat, "mitten", .09, .05, .11, (.7, .62, .45, 1))
         mitten.setPos(-.2, -.1, .46)
-        coat.setPos(-14.6, 8.68, 0)
+        coat.setPos(-13.9, 9.66, 0)
         coat.hide()
         self.changes["coat"] = coat
         # Мокрые следы от проходной до склада.
@@ -413,18 +451,185 @@ class Site:
             self.buffers.append(buffer)
             self.textures.append(texture)
             self.feed_cams.append(cam)
-        for x, i in [(-17.3, 0), (-15.5, 1), (-13.8, 2)]:
-            screen = card(app.render, "CRT", (-.69, .69, 0, .84))
-            screen.setPos(x, 11.14, 1.39)
-            screen.hide(FEED_MASKS[0])   # иначе камера 01 видит сама себя
-            self.apply_feed(screen, i)
-            self.screens.append(screen)
-        # Эталонные кадры пустых помещений в 23:40 — для сравнения [R].
+
+    def load_materials(self):
+        """Фототекстуры стен, пола, потолка и металла для scene.frag."""
+        loader = self.app.loader
+        for uniform, folder in MATERIALS.items():
+            for suffix, name in (("_d", "diff.jpg"), ("_nr", "nr.png")):
+                texture = loader.loadTexture(filename(ROOT / "assets/materials" / folder / name))
+                texture.setWrapU(Texture.WMRepeat)
+                texture.setWrapV(Texture.WMRepeat)
+                texture.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+                texture.setAnisotropicDegree(4)
+                self.node.setShaderInput(uniform + suffix, texture)
+        self.node.setShaderInput("guard_room", GUARD_ROOM)
+
+    def build_props(self):
+        """Мебель, техника, светильники и трассы — модели Poly Haven по data/props.json.
+
+        Поля записи: model, pos, h или hpr, scale (число или [x, y, z]);
+        part — одна деталь из набора (трубы, кабели, короба); anchor — какую точку
+        детали ставить в pos (center, bottom, top, back); run — повторить деталь
+        вдоль отрезка; lamp — светильник светится вместе с лампой N;
+        hang — трос до потолка на высоте hang; feed — экран камеры N;
+        camera — модель камеры наблюдения; change — появляется по сюжету.
+        """
+        self.props = []
+        self.fixtures = []        # (узел, номер лампы)
+        self.prop_cache = {}
+        groups = {}
+        for item in PROPS:
+            parent = self.app.render
+            if "change" in item:
+                key = item["change"] + "+"
+                if key not in groups:
+                    groups[key] = self.app.render.attachNewNode(key)
+                    self.changes[key] = groups[key]
+                parent = groups[key]
+            for spec in self.expand(item):
+                node = self.instance(spec, parent)
+                if node is None:
+                    continue
+                if "camera" in spec:
+                    self.mount_camera(node, spec["camera"])
+                if "feed" in spec:
+                    rect, center = TV_SCREEN
+                    screen = card(node.getChild(0), "CRT", rect)
+                    screen.setPos(*center)
+                    screen.hide(FEED_MASKS[0])   # иначе камера 01 видит сама себя
+                    self.apply_feed(screen, spec["feed"])
+                    self.screens.append(screen)
+                if "lamp" in spec:
+                    self.fixtures.append((node, spec["lamp"]))
+                if "hang" in spec:
+                    self.cable(node.getPos(), spec["hang"])
+                self.props.append(node)
+
+    @staticmethod
+    def expand(item):
+        """Запись с полем run превращается в ряд одинаковых деталей вдоль отрезка."""
+        if "run" not in item:
+            return [item]
+        start, end, step = Vec3(*item["run"][0]), Vec3(*item["run"][1]), item["run"][2]
+        length = (end - start).length()
+        count = max(1, int(round(length / step)))
+        result = []
+        for i in range(count):
+            spec = dict(item)
+            spec.pop("run")
+            spec["pos"] = list(start + (end - start) * ((i + .5) / count))
+            result.append(spec)
+        return result
+
+    def instance(self, spec, parent):
+        app = self.app
+        name = spec["model"]
+        if name not in self.prop_cache:
+            path = ROOT / "assets/models" / name / (name + ".bam")
+            self.prop_cache[name] = app.loader.loadModel(filename(path)) if path.exists() else None
+        source = self.prop_cache[name]
+        if source is None:
+            return None
+        holder = parent.attachNewNode(name)
+        if "part" in spec:
+            part = source.find("**/" + spec["part"])
+            if part.isEmpty():
+                holder.removeNode()
+                return None
+            node = part.copyTo(holder)
+            node.setMat(part.getMat(source))
+        else:
+            node = source.copyTo(holder)
+        anchor = spec.get("anchor")
+        if anchor:
+            lo, hi = node.getTightBounds(holder)
+            mid = (lo + hi) * .5
+            target = {"center": mid, "bottom": Point3(mid.x, mid.y, lo.z), "top": Point3(mid.x, mid.y, hi.z),
+                      "back": Point3(mid.x, hi.y, mid.z)}[anchor]
+            node.setPos(node.getPos() - target)
+        scale = spec.get("scale", 1.0)
+        if isinstance(scale, list):
+            holder.setScale(*scale)
+        else:
+            holder.setScale(scale)
+        if self.model_shader:
+            holder.setShader(self.model_shader, 40)
+        if "camera" not in spec:
+            holder.setPos(*spec["pos"])
+            holder.setHpr(*(spec.get("hpr") or (spec.get("h", 0), 0, 0)))
+        return holder
+
+    def cable(self, top, ceiling):
+        """Тонкий трос от подвесного светильника до потолка."""
+        line = LineSegs()
+        line.setThickness(1.6)
+        line.setColor(.05, .05, .05, 1)
+        line.moveTo(top.x, top.y, top.z)
+        line.drawTo(top.x, top.y, ceiling)
+        self.app.render.attachNewNode(line.create())
+
+    def mount_camera(self, node, index):
+        """Модель камеры наблюдения на месте камеры index, объективом к цели."""
+        _, _, pos, target = SITE["cameras"][index]
+        dx, dy, dz = (target[i] - pos[i] for i in range(3))
+        heading = math.degrees(math.atan2(-dx, dy)) + 180    # у модели объектив смотрит в −Y
+        pitch = -math.degrees(math.atan2(dz, math.hypot(dx, dy)))
+        node.setHpr(heading, pitch, 0)
+        back = Vec3(dx, dy, dz)  # корпус чуть позади точки камеры
+        back.normalize()
+        node.setPos(Vec3(*pos) - back * .22)
+        node.hide(FEED_MASKS[index])
+
+    def take_reference(self):
+        """Эталонные кадры пустых помещений в 23:40 — для сравнения [R]."""
         self.seal.setText("Б-41")
         self.badge.setText("А. САРСЕН")
-        app.graphicsEngine.renderFrame()
-        app.graphicsEngine.renderFrame()
+        self.app.graphicsEngine.renderFrame()
+        self.app.graphicsEngine.renderFrame()
         self.reference = [buffer.getScreenshot() for buffer in self.buffers]
+
+    def build_torch_shadow(self):
+        """Тени от фонаря: отдельная камера в руке игрока рисует карту глубины."""
+        app = self.app
+        render = app.render
+        dummy = Texture("no shadow")
+        dummy.setup2dTexture(1, 1, Texture.TFloat, Texture.FDepthComponent)
+        render.setShaderInput("torch_shadow", dummy)
+        render.setShaderInput("torch_matrix", Mat4.identMat())
+        render.setShaderInput("torch_shadow_on", 0.0)
+        self.torch_buffer = None
+        self.torch_cam = app.camera.attachNewNode("torch")
+        self.torch_cam.setPos(*TORCH_OFFSET)
+        if not self.shader_ok:
+            return
+        props = FrameBufferProperties()
+        props.setDepthBits(24)
+        props.setRgbColor(False)
+        buffer = app.graphicsEngine.makeOutput(app.pipe, "torch shadow", -10, props, WindowProperties.size(1024, 1024),
+                                               GraphicsPipe.BFRefuseWindow, app.win.getGsg(), app.win)
+        if not buffer:
+            return
+        depth = Texture("torch depth")
+        depth.setMinfilter(SamplerState.FT_shadow)
+        depth.setMagfilter(SamplerState.FT_shadow)
+        depth.setWrapU(SamplerState.WM_border_color)
+        depth.setWrapV(SamplerState.WM_border_color)
+        depth.setBorderColor((1, 1, 1, 1))
+        buffer.addRenderTexture(depth, GraphicsOutput.RTMBindOrCopy, GraphicsOutput.RTPDepth)
+        self.torch_lens = PerspectiveLens()
+        self.torch_lens.setFov(52)
+        self.torch_lens.setNearFar(.12, 24)
+        cam = app.makeCamera(buffer, lens=self.torch_lens, camName="torch shadow")
+        cam.reparentTo(self.torch_cam)
+        cam.node().setCameraMask(PLAYER_MASK)
+        depth_shader = Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/depth.vert"), filename(ROOT / "assets/depth.frag"))
+        cam.node().setInitialState(RenderState.make(ShaderAttrib.make(depth_shader),
+                                                    ColorWriteAttrib.make(ColorWriteAttrib.COff), 1000))
+        render.setShaderInput("torch_shadow", depth)
+        self.torch_buffer = buffer
+        self.torch_shadow_cam = cam
+        self.bias = Mat4(.5, 0, 0, 0, 0, .5, 0, 0, 0, 0, .5, 0, .5, .5, .5, 1)
 
     def build_filter(self):
         """Финальная обработка кадра (FXAA, свечение, зерно, виньетка, страх)."""
@@ -434,12 +639,23 @@ class Site:
         app = self.app
         self.finish_filter = FilterManager(app.win, app.cam)
         scene_color = Texture("night exposure")
-        quad = self.finish_filter.renderSceneInto(colortex=scene_color)
+        scene_depth = Texture("night depth")
+        # Сцена рисуется в буфер с 4-кратным сглаживанием (MSAA); если драйвер
+        # не умеет — FilterManager откатится к обычному буферу.
+        props = FrameBufferProperties()
+        props.setMultisamples(4)
+        quad = self.finish_filter.renderSceneInto(colortex=scene_color, depthtex=scene_depth, fbprops=props)
+        if not quad:
+            quad = self.finish_filter.renderSceneInto(colortex=scene_color, depthtex=scene_depth)
         if quad:
             scene_color.setMinfilter(Texture.FTLinear)
             scene_color.setMagfilter(Texture.FTLinear)
             quad.setTexture(scene_color)
             quad.setShader(Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/crt.vert"), filename(ROOT / "assets/finish.frag")))
+            lens = app.camLens
+            quad.setShaderInput("depth_map", scene_depth)
+            quad.setShaderInput("clip_range", (lens.getNear(), lens.getFar()))
+            quad.setShaderInput("ao_strength", 0.75)
             quad.setShaderInput("tick", 0.0)
             quad.setShaderInput("fear", 0.0)
             quad.setShaderInput("brightness", 1.0)
@@ -487,7 +703,8 @@ class Site:
         self.seal.setText(state.get("seal", "Б-41"))
         self.badge.setText(state.get("badge", "А. САРСЕН"))
         for key, node in self.changes.items():
-            if state.get(key):
+            # Ключ "coat+" — модели, которые появляются вместе с пальто.
+            if state.get(key.rstrip("+")):
                 node.show()
             else:
                 node.hide()
@@ -530,9 +747,17 @@ class Site:
         phase = app.events.phase(index)
         self.lights.update(dt, mains=phase.get("mains", 1.0), emergency=phase.get("emergency", False),
                            ambient=phase.get("ambient", .13))
-        render.setShaderInput("torch_pos", app.camera.getPos(render))
+        torch_on = app.torch_level if app.mode == "walk" else 0.0
+        render.setShaderInput("torch_pos", self.torch_cam.getPos(render))
         render.setShaderInput("torch_dir", app.camera.getQuat(render).getForward())
-        render.setShaderInput("torch_on", app.torch_level if app.mode == "walk" else 0.0)
+        render.setShaderInput("torch_on", torch_on)
+        for node, lamp in self.fixtures:
+            node.setShaderInput("lamp_glow", self.lights.lamp_col[lamp][3])
+        if self.torch_buffer:
+            self.torch_buffer.setActive(torch_on > 0)
+            render.setShaderInput("torch_shadow_on", 1.0 if torch_on > 0 else 0.0)
+            render.setShaderInput("torch_matrix", render.getMat(self.torch_shadow_cam)
+                                  * self.torch_lens.getProjectionMat() * self.bias)
         render.setShaderInput("tick", app.elapsed)
         if self.phantom.active:
             render.setShaderInput("visitor", Vec4(self.phantom.figure.getPos(render) + Vec3(0, 0, 1), .55))

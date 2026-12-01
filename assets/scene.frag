@@ -1,40 +1,72 @@
 #version 130
-// Поверхности здания. Цвет вершины — чистый цвет материала (albedo),
-// номер материала закодирован в целой части UV.x (см. tools/build_site.py).
+// Поверхности здания. Цвет вершины — цвет материала, номер материала
+// закодирован в целой части UV.x (см. tools/build_site.py).
+// Стены, пол, потолок и металл покрываются фототекстурами Poly Haven (CC0)
+// с проекцией по трём осям мира (triplanar): UV-развёртка не нужна.
 #pragma include "lighting.glsl"
 
-uniform sampler2D p3d_Texture0;   // мелкое зерно поверхности
-uniform sampler2D patina;         // крупные пятна износа
+uniform sampler2D p3d_Texture0;   // мелкое зерно (для остальных материалов)
 uniform sampler2D floor_light;    // запечённые тени предметов на полу
+uniform sampler2D wall_d, wall_nr, floor_d, floor_nr, lino_d, lino_nr;
+uniform sampler2D ceil_d, ceil_nr, metal_d, metal_nr, rust_d, rust_nr;
 uniform mat4 p3d_ViewMatrixInverse;
-uniform float tick;
+uniform vec4 guard_room;          // прямоугольник караулки: там линолеум
 in vec3 world, normal, tint;
 in vec2 uv;
 out vec4 result;
 
+// Проекция на плоскость, перпендикулярную главной оси нормали.
+vec2 plane_uv(vec3 n, vec3 p){
+    vec3 a = abs(n);
+    if(a.z > a.x && a.z > a.y) return p.xy;
+    if(a.x > a.y) return vec2(p.y, p.z);
+    return vec2(p.x, p.z);
+}
+
+// Нормаль из карты рельефа (касательное пространство) в мировое.
+vec3 plane_normal(vec3 n, vec3 m){
+    vec3 a = abs(n);
+    if(a.z > a.x && a.z > a.y) return normalize(vec3(m.x, m.y, m.z * sign(n.z)));
+    if(a.x > a.y) return normalize(vec3(m.z * sign(n.x), m.x, m.y));
+    return normalize(vec3(m.x, m.z * sign(n.y), m.y));
+}
+
+// Фототекстура как «деталь» поверх цвета вершины: средний цвет текстуры
+// (самый маленький мип-уровень) нормирует её, поэтому палитра игры сохраняется.
+vec3 detail(sampler2D tex, vec2 at){
+    vec3 c = texture(tex, at).rgb;
+    vec3 mean = textureLod(tex, vec2(.5), 12.).rgb;
+    return c / max(mean, vec3(.05));
+}
+
 void main(){
     vec3 n = normalize(normal);
     vec3 eye_pos = p3d_ViewMatrixInverse[3].xyz;
-    vec3 eye = normalize(eye_pos - world);
-    vec3 albedo = tint * texture(p3d_Texture0, uv).rgb;
+    vec3 V = normalize(eye_pos - world);
     int material = int(floor(uv.x / 64.));
-    vec2 plane = abs(n.z) > .62 ? world.xy : vec2(abs(n.x) > .62 ? world.y : world.x, world.z);
-    vec3 wear = texture(patina, plane * .29).rgb;
-    float pits = texture(patina, plane * 1.25).g;
-    float grazing = pow(1. - clamp(dot(eye, n), 0., 1.), 3.);
+    vec3 albedo = tint;
+    vec3 N = n;
+    float gloss = .08;
     float reflection = 0.;
+    vec2 p = plane_uv(n, world);
 
-    if(material == 1){            // стены: грязь у пола и отслоившаяся краска
+    if(material == 1){                       // стены: окрашенная штукатурка
+        vec2 at = p / 2.0;
+        vec4 nr = texture(wall_nr, at);
+        albedo = tint * mix(vec3(1.), detail(wall_d, at), .85);
+        N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .8));
+        gloss = (1. - nr.a) * .55;
         float base = world.z + (world.x > 14. && world.y > 8. ? 2.7 : 0.);
-        float grime = (1. - smoothstep(.1, 1.2, base)) * (.18 + .30*wear.r);
-        float flake = smoothstep(.71, .83, wear.r*.56 + pits*.44);
-        albedo *= .86 + .26*wear.r + .12*(pits - .5) - grime;
-        albedo = mix(albedo, albedo*vec3(.93, .70, .53), flake*.6);
-    } else if(material == 2){     // пол: швы плит и отражение окна в мокром бетоне
-        vec2 seam = abs(fract(world.xy/2.4 + .5) - .5) * 2.4;
-        float joint = 1. - smoothstep(.003, .016, min(seam.x, seam.y));
-        albedo *= .82 + .28*wear.r + .17*(pits - .5) - .32*joint;
-        vec3 mirror = reflect(-eye, n);
+        albedo *= 1. - (1. - smoothstep(.05, 1.0, base)) * .25;   // грязь у пола
+    } else if(material == 2){                // пол: бетон, в караулке линолеум
+        bool lino = world.x > guard_room.x && world.x < guard_room.y && world.y > guard_room.z && world.y < guard_room.w;
+        vec2 at = p / (lino ? 2.0 : 3.0);
+        vec4 nr = lino ? texture(lino_nr, at) : texture(floor_nr, at);
+        albedo = lino ? texture(lino_d, at).rgb * .8 : tint * mix(vec3(1.), detail(floor_d, at), .9);
+        N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .7));
+        gloss = (1. - nr.a) * (lino ? .75 : .6);
+        // Отражение окна в мокром полу.
+        vec3 mirror = reflect(-V, N);
         float far_y = world.x < -8. ? 12.76 : 18.77;
         float center = world.x < -8. ? -15.6 : 3.;
         float half_w = world.x < -8. ? 2.55 : 3.45;
@@ -42,28 +74,41 @@ void main(){
         vec3 hit = world + t * mirror;
         float pane = (1. - smoothstep(half_w - .15, half_w + .18, abs(hit.x - center))) *
                      (1. - smoothstep(.65, 1.23, abs(hit.z - 2.5))) * step(.02, mirror.y) * step(2.1, world.y);
-        float mullion = smoothstep(.017, .115, abs(fract((hit.x - center)/1.34 + .5) - .5));
-        reflection = pane * mullion * (.03 + .16*grazing) * smoothstep(.19, .72, wear.r);
-    } else if(material == 3){     // металл: блик под скользящим углом
-        albedo *= .85 + .3*wear.b;
-    } else if(material == 4){     // картон и дерево
-        albedo *= .82 + .32*wear.b + .12*(pits - .5);
+        float grazing = pow(1. - clamp(dot(V, n), 0., 1.), 3.);
+        reflection = pane * (.03 + .16*grazing) * gloss;
+    } else if(material == 3){                // металл: крашеный или ржавый
+        vec2 at = p / 1.25;
+        bool rusty = tint.r > tint.g * 1.5;
+        vec4 nr = rusty ? texture(rust_nr, at) : texture(metal_nr, at);
+        vec3 d = rusty ? detail(rust_d, at) : detail(metal_d, at);
+        albedo = tint * mix(vec3(1.), d, .8);
+        N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .6));
+        gloss = (1. - nr.a) * (rusty ? .3 : .7);
+    } else if(material == 8){                // потолок
+        vec2 at = p / 2.0;
+        vec4 nr = texture(ceil_nr, at);
+        albedo = tint * mix(vec3(1.), detail(ceil_d, at), .9) * 1.15;
+        N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .8));
+        gloss = (1. - nr.a) * .3;
+    } else {                                 // остальное: мелкое зерно
+        albedo = tint * texture(p3d_Texture0, uv).rgb;
+        gloss = material == 4 ? .12 : .25;
     }
 
     // Мягкие контактные тени под стеллажами склада и столом охраны.
     vec2 rack = abs(vec2(abs(world.x - 2.45) - 5.25, abs(world.y - 11.6) - 4.3)) - vec2(1.84, .74);
     float rack_shade = 1. - smoothstep(0., .96, length(max(rack, 0.)));
-    vec2 desk = abs(world.xy - vec2(-15.6, 11.14)) - vec2(4.25, .70);
+    vec2 desk = abs(world.xy - vec2(-15.6, 11.3)) - vec2(4.0, .48);
     float desk_shade = 1. - smoothstep(0., .66, length(max(desk, 0.)));
     float contact = 1. - .43*max(rack_shade, desk_shade) * (1. - smoothstep(.03, .45, abs(world.z))) * max(0., n.z);
 
+    vec3 spec;
     float lamp_near;
-    vec3 light = site_light(world, n, lamp_near);
-    vec3 color = albedo * light * contact;
-    if(material == 3) color += vec3(.05, .07, .066) * grazing * light;
+    vec3 light = site_light(world, N, V, gloss, spec, lamp_near);
+    vec3 color = albedo * light * contact + spec * (material == 3 ? .35 : .12);
     if(material == 2){
         float sky = texture(floor_light, (world.xy + vec2(24., 16.)) / vec2(48., 38.)).r;
-        color *= mix(.42, 1., sky);
+        color *= mix(.45, 1., sky);
         color += reflection * vec3(.48, .75, .89) * clamp(ambient * 6., .2, 1.);
     }
 
@@ -81,6 +126,6 @@ void main(){
         color = tint * (.35 + 1.6*sensor.w) + vec3(.35, .02, 0.) * sensor.w;
     }
 
-    if(material < 5) color = site_darkness(color, world, eye_pos);
+    if(material < 5 || material == 8) color = site_darkness(color, world, eye_pos);
     result = vec4(clamp(color, 0., 1.), 1.);
 }

@@ -1,0 +1,236 @@
+{
+  "license": "CC0 1.0 — https://polyhaven.com/license",
+  "models": [
+    {
+      "id": "metal_office_desk",
+      "texture": 1024
+    },
+    {
+      "id": "modern_arm_chair_01",
+      "texture": 1024
+    },
+    {
+      "id": "SchoolChair_01"
+    },
+    {
+      "id": "Television_01",
+      "texture": 1024
+    },
+    {
+      "id": "vintage_radio_transceiver",
+      "texture": 1024
+    },
+    {
+      "id": "desk_lamp_arm_01"
+    },
+    {
+      "id": "wall_clock"
+    },
+    {
+      "id": "drawer_cabinet",
+      "texture": 1024
+    },
+    {
+      "id": "vintage_electric_kettle"
+    },
+    {
+      "id": "clipboard"
+    },
+    {
+      "id": "binder_notebook"
+    },
+    {
+      "id": "security_camera_01"
+    },
+    {
+      "id": "korean_fire_extinguisher_01"
+    },
+    {
+      "id": "fire_alarm"
+    },
+    {
+      "id": "steel_frame_shelves_01",
+      "texture": 1024
+    },
+    {
+      "id": "worn_metal_rack",
+      "texture": 1024
+    },
+    {
+      "id": "cardboard_box_01"
+    },
+    {
+      "id": "Barrel_01"
+    },
+    {
+      "id": "hand_truck"
+    },
+    {
+      "id": "power_box_01",
+      "texture": 1024
+    },
+    {
+      "id": "utility_box_01",
+      "texture": 1024
+    },
+    {
+      "id": "modular_industrial_pipes_01",
+      "texture": 1024
+    },
+    {
+      "id": "portable_generator",
+      "texture": 1024
+    },
+    {
+      "id": "metal_jerrycan"
+    },
+    {
+      "id": "rubber_boots"
+    },
+    {
+      "id": "mounted_fluorescent_lights",
+      "texture": 1024
+    },
+    {
+      "id": "modular_airduct_rectangular_01",
+      "texture": 1024
+    },
+    {
+      "id": "modular_electric_cables",
+      "texture": 1024
+    },
+    {
+      "id": "modular_pipes",
+      "texture": 1024
+    },
+    {
+      "id": "rollershutter_door",
+      "texture": 1024
+    },
+    {
+      "id": "metal_tool_chest"
+    },
+    {
+      "id": "tool_cart",
+      "texture": 1024
+    },
+    {
+      "id": "old_military_crate"
+    },
+    {
+      "id": "wooden_crate_01"
+    },
+    {
+      "id": "plastic_crate_01"
+    },
+    {
+      "id": "propane_tank"
+    },
+    {
+      "id": "WetFloorSign_01"
+    },
+    {
+      "id": "old_gas_mask"
+    },
+    {
+      "id": "wheelchair_01",
+      "texture": 1024
+    },
+    {
+      "id": "korean_public_payphone_01",
+      "texture": 1024
+    },
+    {
+      "id": "hanging_industrial_lamp"
+    },
+    {
+      "id": "industrial_wall_lamp"
+    },
+    {
+      "id": "caged_hanging_light"
+    },
+    {
+      "id": "steel_frame_shelves_02"
+    },
+    {
+      "id": "Barrel_02"
+    },
+    {
+      "id": "painted_wooden_bench"
+    },
+    {
+      "id": "vintage_flashlight"
+    },
+    {
+      "id": "office_notepads"
+    },
+    {
+      "id": "stationery_supplies"
+    },
+    {
+      "id": "plastic_thermos"
+    },
+    {
+      "id": "wooden_broom"
+    },
+    {
+      "id": "ladder_sectioned_01"
+    },
+    {
+      "id": "utility_box_02",
+      "texture": 1024
+    },
+    {
+      "id": "metal_stool_01"
+    },
+    {
+      "id": "cassette_player"
+    },
+    {
+      "id": "alarm_clock_01"
+    },
+    {
+      "id": "cigarette_pack"
+    },
+    {
+      "id": "modular_chainlink_fence"
+    },
+    {
+      "id": "vintage_cabinet_01"
+    }
+  ],
+  "materials": [
+    {
+      "id": "concrete_wall_004",
+      "name": "wall",
+      "resolution": "2k",
+      "size": 2048
+    },
+    {
+      "id": "concrete_floor_worn_001",
+      "name": "floor",
+      "resolution": "2k",
+      "size": 2048
+    },
+    {
+      "id": "linoleum_brown",
+      "name": "linoleum",
+      "resolution": "2k",
+      "size": 2048
+    },
+    {
+      "id": "ceiling_interior",
+      "name": "ceiling",
+      "resolution": "2k",
+      "size": 2048
+    },
+    {
+      "id": "blue_metal_plate",
+      "name": "painted_metal"
+    },
+    {
+      "id": "green_metal_rust",
+      "name": "rust"
+    }
+  ]
+}

@@ -42,6 +42,7 @@ FONTS = {
 }
 MOVE_KEYS = ("w", "a", "s", "d", "arrow_left", "arrow_right", "arrow_up", "arrow_down")
 FOCUS_DISTANCE = 3.25
+AUDIO_MIX = .7          # общий запас громкости: 100% в настройках = 70% сигнала
 
 
 def profile_folder():
@@ -92,7 +93,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.rng = random.Random(23)
         # Подсистемы.
         self.audio = Audio(self)
-        self.audio.master = self.settings.volume
+        self.audio.master = self.settings.volume * AUDIO_MIX
         self.site = Site(self)
         self.player = Player(self)
         self.hunt = Hunt(self)
@@ -166,6 +167,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         if not hasattr(self.win, "requestProperties"):
             return
         props = WindowProperties()
+        props.setForeground(True)
         props.setFullscreen(self.settings.fullscreen)
         if self.settings.fullscreen and self.pipe:
             props.setSize(self.pipe.getDisplayWidth(), self.pipe.getDisplayHeight())
@@ -266,6 +268,8 @@ class LastShift(StoryFlow, Console, ShowBase):
         if hasattr(self.win, "requestProperties"):
             props = WindowProperties()
             props.setCursorHidden(hide)
+            # Во время обхода курсор не может уйти за окно — обзор мышью не «срывается».
+            props.setMouseMode(WindowProperties.M_confined if hide else WindowProperties.M_absolute)
             self.win.requestProperties(props)
             if hide:
                 self.win.movePointer(0, self.win.getXSize() // 2, self.win.getYSize() // 2)
@@ -365,7 +369,7 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def apply_settings(self):
         s = self.settings
-        self.audio.master = s.volume
+        self.audio.master = s.volume * AUDIO_MIX
         self.camLens.setFov(s.fov)
         if s.language != i18n.current:
             i18n.set_language(s.language)
@@ -529,8 +533,8 @@ class LastShift(StoryFlow, Console, ShowBase):
         basement = zone(self.x, self.y) == "T"
         hunting = self.hunt.active
         levels = {
-            "plant": .18 if basement else .5,
-            "drain": 0.0 if hunting and basement else (.6 if basement else .03),
+            "plant": .14 if basement else .36,
+            "drain": 0.0 if hunting and basement else (.45 if basement else .03),
             "pursuit": .8 if hunting and self.mode == "walk" else 0.0,
             "hum": .4 * self.site.lights.emergency,
             "heart": min(.9, self.fear * 1.1) if self.fear > .3 else 0.0,

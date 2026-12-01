@@ -1,0 +1,1299 @@
+{
+ "note": "Модели Poly Haven (CC0), собирается скриптом tools/make_props.py. pos — x, y, z (м); h/hpr — поворот; block — [xmin, xmax, ymin, ymax] для коллизий; part/anchor/run — детали наборов (трубы, кабели, короба); lamp — светильник лампы N; feed — экран камеры N; camera — корпус камеры N; change — появляется по сюжету.",
+ "props": [
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -18,
+    0,
+    4.115
+   ],
+   "lamp": 0
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -10,
+    0,
+    4.115
+   ],
+   "lamp": 1
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -2,
+    0,
+    4.115
+   ],
+   "lamp": 2
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    6,
+    0,
+    4.115
+   ],
+   "lamp": 3
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    14,
+    0,
+    4.115
+   ],
+   "lamp": 4
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    21,
+    0,
+    4.115
+   ],
+   "lamp": 5
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -16,
+    10,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 6
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -12,
+    5,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 7
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -3,
+    12,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 8
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    8,
+    15,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 9
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    3,
+    5,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 10
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    -3,
+    -10,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 11
+  },
+  {
+   "model": "mounted_fluorescent_lights",
+   "pos": [
+    2,
+    -5,
+    4.115
+   ],
+   "h": 90,
+   "lamp": 12
+  },
+  {
+   "model": "hanging_industrial_lamp",
+   "pos": [
+    20.0,
+    14.0,
+    2.1
+   ],
+   "lamp": 13,
+   "hang": 3.85
+  },
+  {
+   "model": "caged_hanging_light",
+   "pos": [
+    19.0,
+    5.0,
+    3.78
+   ],
+   "h": 90,
+   "lamp": 14
+  },
+  {
+   "model": "industrial_wall_lamp",
+   "pos": [
+    15.16,
+    11.0,
+    -0.9
+   ],
+   "h": 90,
+   "lamp": 13,
+   "anchor": "back"
+  },
+  {
+   "model": "industrial_wall_lamp",
+   "pos": [
+    22.84,
+    6.5,
+    0.2
+   ],
+   "h": -90,
+   "lamp": 14,
+   "anchor": "back"
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -18.6,
+    11.3,
+    0
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -16.6,
+    11.3,
+    0
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -14.6,
+    11.3,
+    0
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -12.6,
+    11.3,
+    0
+   ],
+   "block": [
+    -19.6,
+    -11.6,
+    10.83,
+    11.77
+   ]
+  },
+  {
+   "model": "Television_01",
+   "pos": [
+    -17.3,
+    11.45,
+    0.79
+   ],
+   "scale": 1.5,
+   "feed": 0
+  },
+  {
+   "model": "Television_01",
+   "pos": [
+    -15.5,
+    11.45,
+    0.79
+   ],
+   "scale": 1.5,
+   "feed": 1
+  },
+  {
+   "model": "Television_01",
+   "pos": [
+    -13.8,
+    11.45,
+    0.79
+   ],
+   "scale": 1.5,
+   "feed": 2
+  },
+  {
+   "model": "Television_01",
+   "pos": [
+    -15.5,
+    11.55,
+    1.48
+   ],
+   "scale": 1.3,
+   "feed": 3
+  },
+  {
+   "model": "modern_arm_chair_01",
+   "pos": [
+    -17.6,
+    10.2,
+    0
+   ],
+   "h": 180,
+   "block": [
+    -18.01,
+    -17.19,
+    9.7,
+    10.7
+   ]
+  },
+  {
+   "model": "modern_arm_chair_01",
+   "pos": [
+    -13.9,
+    10.2,
+    0
+   ],
+   "h": 180,
+   "block": [
+    -14.31,
+    -13.49,
+    9.7,
+    10.7
+   ]
+  },
+  {
+   "model": "desk_lamp_arm_01",
+   "pos": [
+    -19.15,
+    11.55,
+    0.79
+   ],
+   "h": 180
+  },
+  {
+   "model": "clipboard",
+   "pos": [
+    -19.0,
+    10.98,
+    0.79
+   ],
+   "scale": 1.2
+  },
+  {
+   "model": "binder_notebook",
+   "pos": [
+    -12.65,
+    11.05,
+    0.79
+   ]
+  },
+  {
+   "model": "vintage_flashlight",
+   "pos": [
+    -18.1,
+    11.0,
+    0.79
+   ],
+   "h": 60
+  },
+  {
+   "model": "plastic_thermos",
+   "pos": [
+    -16.95,
+    11.6,
+    0.79
+   ]
+  },
+  {
+   "model": "office_notepads",
+   "pos": [
+    -16.15,
+    10.98,
+    0.79
+   ],
+   "h": 5,
+   "scale": 0.42
+  },
+  {
+   "model": "alarm_clock_01",
+   "pos": [
+    -14.35,
+    11.05,
+    0.79
+   ],
+   "h": 20
+  },
+  {
+   "model": "stationery_supplies",
+   "pos": [
+    -13.3,
+    11.45,
+    0.79
+   ],
+   "h": 10
+  },
+  {
+   "model": "cigarette_pack",
+   "pos": [
+    -12.05,
+    11.15,
+    0.79
+   ],
+   "h": 30
+  },
+  {
+   "model": "cassette_player",
+   "pos": [
+    -11.95,
+    11.55,
+    0.9
+   ],
+   "h": -20,
+   "anchor": "bottom"
+  },
+  {
+   "model": "wall_clock",
+   "pos": [
+    -11.3,
+    12.91,
+    2.84
+   ],
+   "scale": 1.4
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -10.55,
+    6.8,
+    0
+   ],
+   "scale": [
+    0.75,
+    0.9,
+    1.0
+   ],
+   "block": [
+    -11.3,
+    -9.8,
+    6.37,
+    7.23
+   ]
+  },
+  {
+   "model": "vintage_radio_transceiver",
+   "pos": [
+    -10.55,
+    6.85,
+    0.79
+   ],
+   "h": -90
+  },
+  {
+   "model": "SchoolChair_01",
+   "pos": [
+    -11.85,
+    6.8,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -12.19,
+    -11.51,
+    6.52,
+    7.08
+   ]
+  },
+  {
+   "model": "drawer_cabinet",
+   "pos": [
+    -9.35,
+    4.6,
+    0
+   ],
+   "h": -90,
+   "block": [
+    -9.6,
+    -9.1,
+    4.03,
+    5.17
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -11.6,
+    2.45,
+    0
+   ],
+   "scale": [
+    0.62,
+    0.62,
+    1.0
+   ],
+   "block": [
+    -12.22,
+    -10.98,
+    2.15,
+    2.75
+   ]
+  },
+  {
+   "model": "vintage_electric_kettle",
+   "pos": [
+    -11.95,
+    2.5,
+    0.79
+   ]
+  },
+  {
+   "model": "old_gas_mask",
+   "pos": [
+    -20.88,
+    9.7,
+    2.05
+   ],
+   "h": 90,
+   "anchor": "top"
+  },
+  {
+   "model": "rubber_boots",
+   "pos": [
+    -13.1,
+    9.25,
+    0
+   ],
+   "h": 20,
+   "change": "coat"
+  },
+  {
+   "model": "security_camera_01",
+   "camera": 0
+  },
+  {
+   "model": "security_camera_01",
+   "camera": 1
+  },
+  {
+   "model": "security_camera_01",
+   "camera": 2
+  },
+  {
+   "model": "security_camera_01",
+   "camera": 3
+  },
+  {
+   "model": "korean_public_payphone_01",
+   "pos": [
+    -18.6,
+    -1.805,
+    1.0
+   ],
+   "h": 180
+  },
+  {
+   "model": "painted_wooden_bench",
+   "pos": [
+    13.0,
+    -1.66,
+    0
+   ],
+   "h": 180,
+   "block": [
+    12.42,
+    13.58,
+    -1.92,
+    -1.4
+   ]
+  },
+  {
+   "model": "WetFloorSign_01",
+   "pos": [
+    2.0,
+    0.9,
+    0
+   ],
+   "h": 30,
+   "block": [
+    1.83,
+    2.17,
+    0.72,
+    1.08
+   ]
+  },
+  {
+   "model": "wheelchair_01",
+   "pos": [
+    17.3,
+    -1.2,
+    0
+   ],
+   "h": 200,
+   "block": [
+    16.85,
+    17.75,
+    -1.75,
+    -0.65
+   ]
+  },
+  {
+   "model": "fire_alarm",
+   "pos": [
+    -8.4,
+    1.913,
+    1.55
+   ]
+  },
+  {
+   "model": "fire_alarm",
+   "pos": [
+    10.5,
+    -1.913,
+    1.55
+   ],
+   "h": 180
+  },
+  {
+   "model": "korean_fire_extinguisher_01",
+   "pos": [
+    -7.1,
+    1.78,
+    0
+   ],
+   "block": [
+    -7.26,
+    -6.94,
+    1.55,
+    1.95
+   ]
+  },
+  {
+   "model": "modular_pipes",
+   "part": "pipe_200cm_metal",
+   "anchor": "center",
+   "hpr": [
+    0,
+    0,
+    90
+   ],
+   "run": [
+    [
+     -21.9,
+     -1.25,
+     3.52
+    ],
+    [
+     22.9,
+     -1.25,
+     3.52
+    ],
+    2.0
+   ]
+  },
+  {
+   "model": "modular_pipes",
+   "part": "pipe_200cm_metal",
+   "anchor": "center",
+   "hpr": [
+    0,
+    0,
+    90
+   ],
+   "run": [
+    [
+     -21.9,
+     1.58,
+     3.6
+    ],
+    [
+     22.9,
+     1.58,
+     3.6
+    ],
+    2.0
+   ]
+  },
+  {
+   "model": "modular_pipes",
+   "part": "pipe_thin_200cm_metal",
+   "anchor": "center",
+   "run": [
+    [
+     -21.9,
+     -1.52,
+     3.34
+    ],
+    [
+     22.9,
+     -1.52,
+     3.34
+    ],
+    2.0
+   ]
+  },
+  {
+   "model": "modular_electric_cables",
+   "pos": [
+    -13.5,
+    2.085,
+    1.3
+   ],
+   "h": 180,
+   "part": "cable_lightswitch",
+   "anchor": "back"
+  },
+  {
+   "model": "modular_electric_cables",
+   "pos": [
+    4.6,
+    2.085,
+    1.3
+   ],
+   "h": 180,
+   "part": "cable_lightswitch",
+   "anchor": "back"
+  },
+  {
+   "model": "modular_electric_cables",
+   "pos": [
+    -0.6,
+    -2.085,
+    1.3
+   ],
+   "part": "cable_lightswitch",
+   "anchor": "back"
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    -3.7,
+    12.2,
+    0
+   ],
+   "scale": [
+    0.93,
+    1.0,
+    1.0
+   ],
+   "block": [
+    -4.63,
+    -2.77,
+    11.73,
+    12.67
+   ]
+  },
+  {
+   "model": "office_notepads",
+   "pos": [
+    -3.95,
+    12.15,
+    0.79
+   ],
+   "h": 8,
+   "scale": 0.45
+  },
+  {
+   "model": "clipboard",
+   "pos": [
+    -3.15,
+    12.0,
+    0.79
+   ],
+   "h": -20
+  },
+  {
+   "model": "modular_airduct_rectangular_01",
+   "part": "modular_airduct_rectangular_01_tripple_01",
+   "anchor": "center",
+   "run": [
+    [
+     0.3,
+     2.4,
+     3.55
+    ],
+    [
+     0.3,
+     18.9,
+     3.55
+    ],
+    1.8
+   ]
+  },
+  {
+   "model": "Barrel_01",
+   "pos": [
+    -4.2,
+    18.2,
+    0
+   ],
+   "h": 10,
+   "block": [
+    -4.5,
+    -3.9,
+    17.9,
+    18.5
+   ]
+  },
+  {
+   "model": "Barrel_01",
+   "pos": [
+    -3.55,
+    18.45,
+    0
+   ],
+   "h": 75,
+   "block": [
+    -3.85,
+    -3.25,
+    18.15,
+    18.75
+   ]
+  },
+  {
+   "model": "Barrel_01",
+   "pos": [
+    -3.9,
+    17.6,
+    0
+   ],
+   "h": 140,
+   "block": [
+    -4.2,
+    -3.6,
+    17.3,
+    17.9
+   ]
+  },
+  {
+   "model": "Barrel_02",
+   "pos": [
+    -2.9,
+    18.55,
+    0
+   ],
+   "h": 20,
+   "block": [
+    -3.15,
+    -2.65,
+    18.3,
+    18.8
+   ]
+  },
+  {
+   "model": "hand_truck",
+   "pos": [
+    6.5,
+    11.6,
+    0
+   ],
+   "h": 30,
+   "block": [
+    6.1,
+    6.9,
+    11.2,
+    12.0
+   ]
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    10.0,
+    3.35,
+    0.14
+   ],
+   "h": 5
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    10.45,
+    3.7,
+    0.14
+   ],
+   "h": 98
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    10.2,
+    3.45,
+    0.48
+   ],
+   "h": 40
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    10.25,
+    17.9,
+    0.14
+   ]
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    10.6,
+    18.15,
+    0.14
+   ],
+   "h": 90
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    8.9,
+    18.1,
+    0.14
+   ],
+   "h": 15
+  },
+  {
+   "model": "cardboard_box_01",
+   "pos": [
+    -4.85,
+    8.3,
+    0
+   ],
+   "h": 30,
+   "block": [
+    -5.15,
+    -4.55,
+    8.0,
+    8.6
+   ]
+  },
+  {
+   "model": "steel_frame_shelves_01",
+   "pos": [
+    -5.665,
+    6.6,
+    0
+   ],
+   "h": 90,
+   "scale": 0.1,
+   "block": [
+    -5.92,
+    -5.41,
+    6.05,
+    7.15
+   ]
+  },
+  {
+   "model": "steel_frame_shelves_01",
+   "pos": [
+    -5.665,
+    13.6,
+    0
+   ],
+   "h": 90,
+   "scale": 0.1,
+   "block": [
+    -5.92,
+    -5.41,
+    13.05,
+    14.15
+   ]
+  },
+  {
+   "model": "steel_frame_shelves_02",
+   "pos": [
+    -5.665,
+    16.0,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -5.92,
+    -5.41,
+    15.7,
+    16.3
+   ]
+  },
+  {
+   "model": "worn_metal_rack",
+   "pos": [
+    11.615,
+    7.0,
+    0
+   ],
+   "h": -90,
+   "block": [
+    11.31,
+    11.92,
+    6.54,
+    7.46
+   ]
+  },
+  {
+   "model": "worn_metal_rack",
+   "pos": [
+    11.615,
+    13.6,
+    0
+   ],
+   "h": -90,
+   "block": [
+    11.31,
+    11.92,
+    13.14,
+    14.06
+   ]
+  },
+  {
+   "model": "tool_cart",
+   "pos": [
+    9.7,
+    9.4,
+    0
+   ],
+   "h": 90,
+   "block": [
+    9.32,
+    10.08,
+    8.77,
+    10.03
+   ]
+  },
+  {
+   "model": "metal_tool_chest",
+   "pos": [
+    9.7,
+    9.4,
+    0.96
+   ],
+   "h": 90
+  },
+  {
+   "model": "wooden_crate_01",
+   "pos": [
+    -4.9,
+    9.4,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -5.11,
+    -4.69,
+    8.99,
+    9.81
+   ]
+  },
+  {
+   "model": "plastic_crate_01",
+   "pos": [
+    6.2,
+    3.0,
+    0
+   ],
+   "block": [
+    6.0,
+    6.4,
+    2.75,
+    3.25
+   ]
+  },
+  {
+   "model": "plastic_crate_01",
+   "pos": [
+    6.2,
+    3.0,
+    0.265
+   ],
+   "h": 15
+  },
+  {
+   "model": "ladder_sectioned_01",
+   "pos": [
+    10.6,
+    18.86,
+    0
+   ]
+  },
+  {
+   "model": "wooden_broom",
+   "pos": [
+    -5.75,
+    2.6,
+    0.12
+   ],
+   "h": 90
+  },
+  {
+   "model": "korean_fire_extinguisher_01",
+   "pos": [
+    -7.6,
+    -2.75,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -7.8,
+    -7.4,
+    -2.92,
+    -2.58
+   ]
+  },
+  {
+   "model": "power_box_01",
+   "pos": [
+    -7.865,
+    -10.5,
+    1.5
+   ],
+   "h": 90
+  },
+  {
+   "model": "power_box_01",
+   "pos": [
+    -7.865,
+    -11.15,
+    1.5
+   ],
+   "h": 90
+  },
+  {
+   "model": "utility_box_01",
+   "pos": [
+    4.7,
+    -10.45,
+    0
+   ],
+   "h": -90,
+   "block": [
+    4.47,
+    4.92,
+    -10.72,
+    -10.18
+   ]
+  },
+  {
+   "model": "utility_box_01",
+   "pos": [
+    4.7,
+    -11.0,
+    0
+   ],
+   "h": -90,
+   "block": [
+    4.47,
+    4.92,
+    -11.27,
+    -10.73
+   ]
+  },
+  {
+   "model": "utility_box_02",
+   "pos": [
+    4.705,
+    -7.0,
+    0
+   ],
+   "h": -90,
+   "block": [
+    4.48,
+    4.92,
+    -7.46,
+    -6.54
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    2.5,
+    -8.1,
+    0
+   ],
+   "block": [
+    1.5,
+    3.5,
+    -8.58,
+    -7.62
+   ]
+  },
+  {
+   "model": "metal_stool_01",
+   "pos": [
+    2.5,
+    -8.95,
+    0
+   ],
+   "block": [
+    2.32,
+    2.68,
+    -9.13,
+    -8.77
+   ]
+  },
+  {
+   "model": "metal_tool_chest",
+   "pos": [
+    -7.2,
+    -13.2,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -7.41,
+    -6.99,
+    -13.57,
+    -12.83
+   ]
+  },
+  {
+   "model": "modular_electric_cables",
+   "h": 90,
+   "part": "cable_straight_long",
+   "anchor": "back",
+   "run": [
+    [
+     -7.915,
+     -10.8,
+     1.8
+    ],
+    [
+     -7.915,
+     -10.8,
+     4.05
+    ],
+    0.61
+   ]
+  },
+  {
+   "model": "metal_office_desk",
+   "pos": [
+    20.9,
+    16.4,
+    -2.7
+   ],
+   "scale": [
+    1.05,
+    1.0,
+    1.0
+   ],
+   "block": [
+    19.85,
+    21.95,
+    15.92,
+    16.88
+   ]
+  },
+  {
+   "model": "portable_generator",
+   "pos": [
+    16.6,
+    18.6,
+    -2.7
+   ],
+   "block": [
+    16.18,
+    17.02,
+    18.3,
+    18.9
+   ]
+  },
+  {
+   "model": "metal_jerrycan",
+   "pos": [
+    17.45,
+    18.95,
+    -2.7
+   ],
+   "h": 15,
+   "block": [
+    17.25,
+    17.65,
+    18.82,
+    19.08
+   ]
+  },
+  {
+   "model": "modular_industrial_pipes_01",
+   "pos": [
+    15.215,
+    16.5,
+    -1.75
+   ],
+   "h": 90,
+   "block": [
+    15.0,
+    15.4,
+    15.8,
+    17.2
+   ]
+  },
+  {
+   "model": "propane_tank",
+   "pos": [
+    15.6,
+    19.45,
+    -2.7
+   ],
+   "block": [
+    15.42,
+    15.78,
+    19.27,
+    19.63
+   ]
+  },
+  {
+   "model": "propane_tank",
+   "pos": [
+    16.05,
+    19.5,
+    -2.7
+   ],
+   "h": 40,
+   "block": [
+    15.87,
+    16.23,
+    19.32,
+    19.68
+   ]
+  },
+  {
+   "model": "Barrel_02",
+   "pos": [
+    22.35,
+    19.3,
+    -2.7
+   ],
+   "block": [
+    22.1,
+    22.6,
+    19.05,
+    19.55
+   ]
+  },
+  {
+   "model": "modular_pipes",
+   "part": "pipe_200cm_metal",
+   "anchor": "bottom",
+   "run": [
+    [
+     22.8,
+     18.2,
+     -2.7
+    ],
+    [
+     22.8,
+     18.2,
+     3.3
+    ],
+    2.0
+   ]
+  }
+ ]
+}
