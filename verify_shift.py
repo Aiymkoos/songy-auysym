@@ -15,6 +15,7 @@ from panda3d.core import Filename, Vec3
 
 import i18n
 from night import NIGHT, SITE, START_POS, Record, ending, walkable, zone
+from watch import ROUTE
 
 FAVOURITE = {
     "last": {"bird", "original", "blank", "testimony"},
@@ -81,6 +82,9 @@ def verify(a, destination):
 
     for route in ("last", "normal", "breach"):
         a.new()
+        if route == "last":
+            snap("00-brief")
+        a.ui.quick()                       # брифинг → «Заступить на смену»
         assert a.mode == "walk" and zone(a.x, a.y) == "C"
         a.pause()
         a.escape()
@@ -168,6 +172,45 @@ def verify(a, destination):
                             if a.mode != "hide":
                                 break
                         assert a.mode == "survive", a.mode
+                elif "watch" in step:
+                    a.use()                                       # инструкция часа
+                    a.ui.quick()                                  # «Начать дежурство»
+                    watch = a.watch
+                    assert watch.active and a.mode == "walk"
+                    # Рация: верный ответ — номер поста.
+                    watch.clock = watch.calls[0] + .01
+                    watch.update(.01)
+                    assert watch.prompt is not None
+                    a.number(0)
+                    assert watch.prompt is None
+                    # Она у двери, рольставня опущена — стучит и уходит.
+                    watch.node = ROUTE.index("door")
+                    watch.place()
+                    a.toggle_door()
+                    assert a.site.door_closed and not walkable(-15.0, 2.0)
+                    watch.door_wait = 0.0
+                    watch.update(3.2)
+                    assert ROUTE[watch.node] in ("W", "E"), ROUTE[watch.node]
+                    a.toggle_door()
+                    if route == "last":
+                        watch.node = ROUTE.index("door")
+                        watch.place()
+                        look_from(-15.2, 7.0, 180, 4.0)
+                        snap("15-last-hour", frames=12)
+                        watch.node = ROUTE.index("W")
+                        watch.place()
+                    if route == "breach":
+                        # Дверь открыта, когда она подошла, — повтор часа.
+                        watch.node = ROUTE.index("door")
+                        watch.place()
+                        watch.door_wait = 0.0
+                        watch.update(watch.params["door_grace"] + .1)
+                        assert a.mode == "caught", a.mode
+                        a.retry()
+                        assert a.mode == "walk" and watch.active and watch.power == 100.0
+                    watch.clock = watch.params["duration"] - .01
+                    watch.update(.05)
+                    assert a.mode == "dialog" and not watch.active
                 elif "escape" in step:
                     a.hunt.check_start()
                     assert a.hunt.active and a.hunt.kind == "escape"
@@ -263,6 +306,8 @@ def verify(a, destination):
     assert i18n.current == "kk" and NIGHT[0]["title"] != russian_title
     snap("13-kk-menu")
     a.new()
+    snap("13-kk-brief")
+    a.ui.quick()
     a.rules_page(0, a.walk)
     snap("14-kk-rules")
     a.menu()

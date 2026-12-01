@@ -18,5 +18,8 @@ panda3d-gltf 1.3.0 ......... BSD-3-Clause ........... https://github.com/Moguri/
 PyInstaller 6.22 (загрузчик) GPL-2.0 с исключением для загрузчика
                              https://github.com/pyinstaller/pyinstaller
 
+Microsoft Rocketbox (модель Female_Adult_09) ... MIT, текст лицензии: assets/models/stranger/LICENSE-Rocketbox.txt
+Poly Haven (модели и текстуры в assets/models, assets/materials) ... CC0
+
 Шрифты Segoe UI, Consolas и Segoe Print не входят в сборку: игра берёт их
 из системной папки Windows\Fonts.

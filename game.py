@@ -32,6 +32,7 @@ from player import Player
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
 from story_flow import StoryFlow
 from threat import Hunt
+from watch import LastHour
 from world import Site, filename
 
 FONTS = {
@@ -97,6 +98,9 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.site = Site(self)
         self.player = Player(self)
         self.hunt = Hunt(self)
+        self.watch = LastHour(self)
+        self.card_until = 0.0
+        self.card_text = None
         self.events = ScriptedEvents(self)
         self.ui = Display(self)
         self.audio.loop("rain", .3, (-21.7, 0, 1.6))
@@ -149,6 +153,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.accept("j", self.toggle_notes)
         self.accept("space", self.still)
         self.accept("r", self.compare_feed)
+        self.accept("q", self.toggle_door)
         self.accept("mouse1", self.mark_mouse)
         self.accept("enter", self.enter)
         for i in range(1, 10):
@@ -189,6 +194,9 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.keys[key] = value
 
     def number(self, i):
+        if self.watch.active and self.watch.prompt is not None and i < 2:
+            self.watch.answer(i)
+            return
         if self.mode == "cctv" and i < 4:
             self.select_feed(i)
         elif i < len(self.ui.buttons):
@@ -221,6 +229,14 @@ class LastShift(StoryFlow, Console, ShowBase):
         key = self.focus_station()
         if key:
             self.interact(key)
+
+    def toggle_door(self):
+        """Q — рольставня караулки (с пульта или рядом с дверью)."""
+        if self.mode in ("walk", "cctv"):
+            self.site.set_door(not self.site.door_closed)
+            if self.mode == "cctv":
+                self.page("cctv")
+                self.ui.cameras()
 
     def flash(self):
         if self.mode == "walk":
@@ -289,6 +305,8 @@ class LastShift(StoryFlow, Console, ShowBase):
     def menu(self):
         self.audio.stop_voice()
         self.hunt.stop(done=False)
+        if self.watch.active:
+            self.watch.stop()
         self.site.phantom.vanish(quietly=True)
         self.page("menu")
         self.saved = Record.load(self.slot)
@@ -352,6 +370,9 @@ class LastShift(StoryFlow, Console, ShowBase):
 
         def subtitles():
             s.subtitles = not s.subtitles
+
+        def marker():
+            s.objective_marker = not s.objective_marker
         on_off = {True: tr("on"), False: tr("off")}
         options = [
             (tr("set_language", value=i18n.LANGUAGE_NAMES[i18n.current]), change(language)),
@@ -362,6 +383,7 @@ class LastShift(StoryFlow, Console, ShowBase):
             (tr("set_screen", value=tr("screen_full") if s.fullscreen else tr("screen_window")), change(screen)),
             (tr("set_smooth", value=on_off[s.smooth_mouse]), change(smooth)),
             (tr("set_subtitles", value=on_off[s.subtitles]), change(subtitles)),
+            (tr("set_marker", value=on_off[s.objective_marker]), change(marker)),
             (tr("back"), lambda: self.settings_back()),
         ]
         self.page("settings")
@@ -413,6 +435,9 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def retry(self):
         """Повтор эпизода с контрольной точки."""
+        if self.record.step.get("watch"):
+            self.watch.retry()
+            return
         kind = self.hunt.kind
         params = self.hunt.params
         self.hunt.stop(done=False)
@@ -466,7 +491,11 @@ class LastShift(StoryFlow, Console, ShowBase):
             text = tr("case_progress", id=case["id"], action=action, count=count)
         else:
             text = record.step["obj"]
+        if self.watch.active:
+            text = self.watch.status()
         self.ui.body.setText(text)
+        self.ui.show_card(self.card_text, self.card_until - self.elapsed)
+        self.ui.show_marker(self.marker() if self.settings.objective_marker and not self.hunt.active else None)
         self.target = self.focus_station()
         self.ui.hint.setText("[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
         voice = self.audio.caption() if self.settings.subtitles else ""
@@ -490,6 +519,7 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.walk_time += dt
             self.hunt.check_start()
             self.hunt.update(dt)
+            self.watch.update(dt)
             if self.mode == "walk":
                 self.update_hud()
             self.ambient_noise()
@@ -501,6 +531,9 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.reel_tick(raw)
         elif self.mode == "cctv":
             self.scan_tick(dt)
+            self.watch.update(dt)
+            if self.watch.active and getattr(self.ui, "watch_status", None):
+                self.ui.watch_status.setText(self.watch.status())
         elif self.mode == "menu":
             self.camera.setHpr(self.camera.getH() + dt * .60 * math.cos(self.elapsed * .22), self.camera.getP(), 0)
         self.ui.reveal(dt)
@@ -510,6 +543,28 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.audio.update(dt, levels, focus)
         self.site.update(self, dt)
         return task.cont
+
+    def show_chapter(self):
+        """Карточка главы: время, название и что сейчас происходит."""
+        chapter = self.record.chapter
+        summary = chapter[3] if len(chapter) > 3 else ""
+        self.card_text = (chapter[1], chapter[2], summary)
+        self.card_until = self.elapsed + 6.0
+
+    def marker(self):
+        """Ближайшая цель для маркера: (точка, подпись) или None."""
+        if self.watch.active:
+            return None
+        best = None
+        for key in self.record.tasks():
+            _, x, y, z, _ = SITE["stations"][key]
+            distance = math.hypot(x - self.x, y - self.y)
+            if best is None or distance < best[0]:
+                best = (distance, Vec3(x, y, z))
+        if not best or best[0] < 2.2:
+            return None
+        relative = self.camera.getRelativePoint(self.render, best[1])
+        return relative, f"{best[0]:.0f} м" if i18n.current == "ru" else f"{best[0]:.0f} м"
 
     def torch_flicker(self):
         """Фонарь моргает, когда рядом фигура."""

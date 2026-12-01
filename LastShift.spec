@@ -1,4 +1,4 @@
-# PyInstaller: один исполняемый файл для Windows x64.
+# PyInstaller: папка с LastShift.exe для Windows x64 (dist/LastShift).
 # Сборка:  .venv\Scripts\python.exe -m PyInstaller --noconfirm LastShift.spec
 from importlib.metadata import distribution
 from pathlib import Path
@@ -36,6 +36,9 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="LastShift",
+# Папка (onedir): ~150 МБ моделей и текстур не распаковываются при каждом запуске,
+# поэтому игра стартует быстрее; для раздачи папка упаковывается в zip.
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="LastShift",
           icon=str(root / "assets/post17.ico"), version=str(root / "tools/version_info.txt"),
           debug=False, strip=False, upx=False, console=False)
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="LastShift")

@@ -8,7 +8,9 @@ aspect2d (высота экрана от -1 до 1); корневой узел �
 import math
 
 from direct.gui.DirectGui import DirectButton, DirectFrame
-from panda3d.core import LineSegs, TextNode, TransparencyAttrib
+import math
+
+from panda3d.core import LineSegs, Point2, Point3, TextNode, TransparencyAttrib
 
 import i18n
 from i18n import tr
@@ -33,6 +35,9 @@ class Display:
         self.body = self.header = self.hint = self.sub = None
         self.stamina = None
         self.reveal_text = None
+        self.card = None
+        self.marker = None
+        self.watch_status = None
         self.button_nodes = []
         self.frames = []
         self.resize()
@@ -54,6 +59,9 @@ class Display:
         self.app.video = None
         self.body = self.header = self.hint = self.sub = self.stamina = None
         self.reveal_text = None
+        self.card = None
+        self.marker = None
+        self.watch_status = None
 
     # --- примитивы --------------------------------------------------------------
     def rect(self, x, z, w, h, color):
@@ -181,6 +189,18 @@ class Display:
         self.stamina.hide()
         self.rect(-1.77, -.89, 3.54, .12, (.02, .04, .04, .85))
         self.text(tr("hud_keys"), -1.67, -.957, .036, FADE, mono=True)
+        # Карточка главы (появляется при смене главы) и маркер цели.
+        self.card = [self.text("", 0, .44, .05, AMBER, mono=True, align=TextNode.ACenter),
+                     self.text("", 0, .3, .11, PAPER, True, align=TextNode.ACenter),
+                     self.text("", 0, .18, .047, PAPER, align=TextNode.ACenter, wrap=2.5)]
+        marker = TextNode("objective marker")
+        marker.setFont(self.app.font_b)
+        marker.setAlign(TextNode.ACenter)
+        marker.setTextColor(*AMBER)
+        marker.setShadow(.05, .05)
+        marker.setShadowColor(0, 0, 0, .8)
+        self.marker = self.layer.attachNewNode(marker)
+        self.marker.setScale(.042)
 
     def show_stamina(self, value, winded):
         if not self.stamina:
@@ -191,6 +211,44 @@ class Display:
         self.stamina.show()
         self.stamina.setScale(max(.02, value), 1, 1)
         self.stamina["frameColor"] = BLOOD if winded else (.85, .87, .8, .55)
+
+    def show_card(self, text, remaining):
+        """Плавно показывает и гасит карточку главы."""
+        if not self.card:
+            return
+        if not text or remaining <= 0:
+            for node in self.card:
+                node.setText("")
+            return
+        alpha = max(0.0, min(1.0, remaining / 1.5, (6.0 - remaining) / .8))
+        for node, value, color in zip(self.card, text, (AMBER, PAPER, PAPER)):
+            node.setText(value)
+            node.setTextColor(color[0], color[1], color[2], alpha)
+
+    def show_marker(self, marker):
+        """Ромб над целью с расстоянием; если цель вне экрана — стрелка у края."""
+        if not self.marker:
+            return
+        node = self.marker.node()
+        if not marker:
+            node.setText("")
+            return
+        relative, label = marker
+        lens = self.app.camLens
+        film = Point2()
+        inside = relative.y > .2 and lens.project(Point3(relative), film) and abs(film.x) < .93 and abs(film.y) < .86
+        if inside:
+            x, y, glyph = film.x, film.y + .06, "•"
+        else:
+            angle = math.atan2(relative.z, relative.x if relative.y > 0 or abs(relative.x) > .01 else .01)
+            if relative.y <= 0 and abs(relative.x) < .3:
+                angle = -math.pi / 2           # цель за спиной — стрелка вниз
+            x, y = .9 * math.cos(angle), .8 * math.sin(angle)
+            glyph = "→" if abs(x) > abs(y) and x > 0 else "←" if abs(x) > abs(y) else "↑" if y > 0 else "↓"
+        aspect = self.app.getAspectRatio()
+        scale = self.root.getSx()
+        node.setText(glyph + "\n" + label)
+        self.marker.setPos(x * aspect / scale, -.016, y / scale)
 
     def slats(self):
         """Вид изнутри шкафа: тёмная дверца с узкими прорезями."""
@@ -276,6 +334,10 @@ class Display:
         if not app.reference_view:
             self.btn("E   " + tr("fix_frame"), .94, -.31, .70, app.inspect_feed, False)
         self.btn(tr("leave_console"), .94, -.42, .70, app.walk, False)
+        if app.watch.active:
+            label = tr("door_key") + ":   " + (tr("door_closed") if app.site.door_closed else tr("door_open"))
+            self.btn(label, .94, -.56, .70, app.toggle_door, False)
+            self.watch_status = self.text(app.watch.status(), -1.56, -.75, .04, AMBER, mono=True)
         self.footer(tr("cctv_footer"))
 
     # --- магнитофон ----------------------------------------------------------------------

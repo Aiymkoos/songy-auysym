@@ -199,9 +199,14 @@ def floor_z(x, y):
     return -min(2.7, max(0, (y - 2) * .45)) if zone(x, y) == "T" else 0
 
 
+DYNAMIC_BLOCKERS = []   # закрытая рольставня караулки и т.п. (меняется во время игры)
+
+
 def walkable(x, y):
     """Можно ли встать в точку: квадрат игрока целиком в помещении и не в предмете."""
     r = PLAYER_RADIUS
+    if any(xa - r < x < xb + r and ya - r < y < yb + r for xa, xb, ya, yb in DYNAMIC_BLOCKERS):
+        return False
     for dx, dy in ((r, r), (r, -r), (-r, r), (-r, -r)):
         if zone(x + dx, y + dy) is None:
             return False

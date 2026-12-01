@@ -29,4 +29,13 @@ https://github.com/inkle/ink
 Moguri/panda3d-simplepbr — зависимость загрузчика glTF в окружении разработки.
 https://github.com/Moguri/panda3d-simplepbr
 
+Модели и текстуры Poly Haven — лицензия CC0 (https://polyhaven.com/license)
+Модели: metal_office_desk, modern_arm_chair_01, SchoolChair_01, Television_01, vintage_radio_transceiver, desk_lamp_arm_01, wall_clock, drawer_cabinet, vintage_electric_kettle, clipboard, binder_notebook, security_camera_01, korean_fire_extinguisher_01, fire_alarm, steel_frame_shelves_01, worn_metal_rack, cardboard_box_01, Barrel_01, hand_truck, power_box_01, utility_box_01, modular_industrial_pipes_01, portable_generator, metal_jerrycan, rubber_boots, mounted_fluorescent_lights, modular_airduct_rectangular_01, modular_electric_cables, modular_pipes, rollershutter_door, metal_tool_chest, tool_cart, wooden_crate_01, plastic_crate_01, propane_tank, WetFloorSign_01, old_gas_mask, wheelchair_01, korean_public_payphone_01, hanging_industrial_lamp, industrial_wall_lamp, caged_hanging_light, steel_frame_shelves_02, Barrel_02, painted_wooden_bench, vintage_flashlight, office_notepads, stationery_supplies, plastic_thermos, wooden_broom, ladder_sectioned_01, utility_box_02, metal_stool_01, cassette_player, alarm_clock_01, cigarette_pack.
+Текстуры: concrete_wall_004, concrete_floor_worn_001, linoleum_brown, ceiling_interior, blue_metal_plate, green_metal_rust.
+https://polyhaven.com
+
+Фигура «Сменщицы» — Microsoft Rocketbox, модель Female_Adult_09, лицензия MIT.
+Поза и цвет пальто изменены (tools/import_rocketbox.py).
+https://github.com/microsoft/Microsoft-Rocketbox
+
 Сторонние библиотеки внутри сборки перечислены в THIRD-PARTY.txt.

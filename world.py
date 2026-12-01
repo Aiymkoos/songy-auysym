@@ -24,7 +24,7 @@ from panda3d.core import (
 
 import i18n
 from lighting import Lights
-from night import PROPS, ROOT, SET, SITE, floor_z, zone
+from night import DYNAMIC_BLOCKERS, PROPS, ROOT, SET, SITE, floor_z, zone
 
 PLAYER_MASK = BitMask32.bit(0)
 FEED_MASKS = [BitMask32.bit(i + 1) for i in range(4)]
@@ -277,6 +277,7 @@ class Site:
         self.clock = 0.0
         self.build_cctv()
         self.build_props()
+        self.build_door()
         self.take_reference()
         self.build_torch_shadow()
         self.build_filter()
@@ -560,6 +561,25 @@ class Site:
             holder.setHpr(*(spec.get("hpr") or (spec.get("h", 0), 0, 0)))
         return holder
 
+    def build_door(self):
+        """Рольставня в проёме караулки: опускается в «Последний час» (Q или E у двери)."""
+        self.door_closed = False
+        self.door_level = 0.0       # 0 — поднята, 1 — опущена
+        self.door = None
+        spec = {"model": "rollershutter_door", "part": "rollershutter_door", "anchor": "bottom",
+                "pos": [-15.0, 2.0, 0.0], "scale": [2.13, 0.5, 1.2]}
+        self.door = self.instance(spec, self.app.render)
+        if self.door:
+            self.door_root_z = 0.0
+            self.door.setZ(2.9)
+
+    def set_door(self, closed):
+        self.door_closed = closed
+        DYNAMIC_BLOCKERS.clear()
+        if closed:
+            DYNAMIC_BLOCKERS.append([-16.2, -13.8, 1.85, 2.15])
+        self.app.audio.play_at("slam" if closed else "creak", Vec3(-15.0, 2.0, 1.5), .7 if closed else .9)
+
     def cable(self, top, ceiling):
         """Тонкий трос от подвесного светильника до потолка."""
         line = LineSegs()
@@ -723,7 +743,13 @@ class Site:
         for pane in self.glass:
             pane.setShaderInput("tick", app.elapsed)
         channel = app.record.step.get("ghost")
-        self.ghost(channel, hunting)
+        if not app.watch.active:
+            self.ghost(channel, hunting)
+        # Рольставня плавно опускается и поднимается.
+        target = 1.0 if self.door_closed else 0.0
+        self.door_level += (target - self.door_level) * min(1.0, dt * 3.5)
+        if self.door:
+            self.door.setZ(2.9 * (1.0 - self.door_level))
         self.phantom.update(app, dt)
         # Двойник игрока на канале 01 (шаг «Дежурная на записи»).
         if app.record.step.get("double") and app.mode == "cctv":
@@ -761,6 +787,8 @@ class Site:
         render.setShaderInput("tick", app.elapsed)
         if self.phantom.active:
             render.setShaderInput("visitor", Vec4(self.phantom.figure.getPos(render) + Vec3(0, 0, 1), .55))
+        elif app.watch.active and self.visitor.getPos(render).y < 2.5 and self.visitor.getPos(render).x < 5:
+            render.setShaderInput("visitor", Vec4(self.visitor.getPos(render) + Vec3(0, 0, 1), .35))
         elif hunting:
             aura = .1 if app.mode == "hide" else .4
             render.setShaderInput("visitor", Vec4(self.visitor.getPos(render) + Vec3(0, 0, 1), aura))

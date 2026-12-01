@@ -24,7 +24,7 @@ ACTIONS = {"sound", "loop", "flicker", "lamps_off", "lamps_on", "blackout", "pha
 
 # --- данные сюжета ------------------------------------------------------------------
 def test_step_ids_are_unique_and_cases_resolve():
-    assert len(STEP_INDEX) == len(NIGHT) == 36
+    assert len(STEP_INDEX) == len(NIGHT) == 37
     for case in CASES:
         assert case["gate"] in STEP_INDEX
         assert case["gate_index"] == STEP_INDEX[case["gate"]]
@@ -151,8 +151,10 @@ def test_level_data_has_lamps_and_emergency_lights():
 # --- языки ----------------------------------------------------------------------------
 def test_kazakh_overlay_matches_story_structure():
     data = json.loads((ROOT / "data/lang/kk.json").read_text("utf-8"))
-    assert len(data["steps"]) == len(NIGHT) and len(data["rules"]) == 10
-    for step, text in zip(STORY["steps"], data["steps"]):
+    assert set(data["steps"]) == {step["id"] for step in NIGHT} and len(data["rules"]) == 10
+    assert len(data["chapters"]) == len(data["chapter_summaries"]) == len(STORY["chapters"])
+    for step in STORY["steps"]:
+        text = data["steps"][step["id"]]
         for key in i18n.STEP_TEXT_KEYS:
             if key in text:
                 assert key in step
@@ -203,9 +205,26 @@ def test_scripted_events_are_valid():
 # --- настройки -------------------------------------------------------------------------
 def test_settings_are_sanitised(tmp_path):
     path = tmp_path / "settings.json"
-    path.write_text(json.dumps({"language": "xx", "volume": 7, "fov": 500, "fullscreen": "yes"}), "utf-8")
+    path.write_text(json.dumps({"language": "xx", "volume": 7, "fov": 500, "fullscreen": "yes", "revision": 3}), "utf-8")
     settings = Settings.load(path)
     assert settings.language == "kk" and settings.volume == 1.0 and settings.fov == 100
     assert settings.fullscreen is False
     settings.save(path)
     assert Settings.load(path).fov == 100
+
+
+def test_old_settings_get_new_defaults(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"volume": 1.0, "sensitivity": 0.13, "smooth_mouse": True}), "utf-8")
+    settings = Settings.load(path)
+    assert settings.volume == Settings().volume and settings.sensitivity == Settings().sensitivity
+    assert settings.smooth_mouse is False
+
+
+def test_last_hour_step_and_props():
+    from night import PROPS
+    step = NIGHT[STEP_INDEX["last-hour"]]
+    assert step["watch"]["duration"] > 0 and step["st"] == "monitor"
+    models = {p.name for p in (ROOT / "assets/models").iterdir() if p.is_dir()}
+    for prop in PROPS:
+        assert prop["model"] in models, prop["model"]

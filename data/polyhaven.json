@@ -115,9 +115,6 @@
       "texture": 1024
     },
     {
-      "id": "old_military_crate"
-    },
-    {
       "id": "wooden_crate_01"
     },
     {
@@ -191,12 +188,6 @@
     },
     {
       "id": "cigarette_pack"
-    },
-    {
-      "id": "modular_chainlink_fence"
-    },
-    {
-      "id": "vintage_cabinet_01"
     }
   ],
   "materials": [

@@ -24,9 +24,13 @@ class StoryFlow:
             self.new()
 
     def new(self):
-        self.record = Record()
-        self.restore()
-        self.tell(tr("arrival"), 7)
+        """Брифинг перед сменой: кто вы, что случилось и что делать."""
+        def start():
+            self.record = Record()
+            self.restore()
+            self.show_chapter()
+            self.tell(tr("arrival"), 7)
+        self.ask(tr("brief_kind"), tr("brief_title"), tr("brief_body"), [(tr("brief_go"), start)], small=True, paper=True)
 
     def resume_save(self):
         if self.saved:
@@ -74,7 +78,10 @@ class StoryFlow:
                 self.ask(tr("case") + " " + case["id"] + "   /   " + case["title"].upper(), title, body,
                          [(tr("add_evidence"), stamp)], paper=True)
             return
-        if key == "monitor":
+        if key == "door":
+            self.toggle_door()
+            return
+        if key == "monitor" and not (self.record.step.get("watch") and not self.watch.active and not case):
             self.select_feed(self.channel)
             return
         if case and key == "log":
@@ -178,6 +185,13 @@ class StoryFlow:
         if step.get("reel"):
             self.open_reel()
             return
+        if step.get("watch"):
+            def begin():
+                self.walk()
+                self.watch.start()
+            self.ask(record.chapter[1] + "   /   " + record.chapter[2].upper(), step["title"],
+                     record.narration(step), [(tr("hour_begin"), begin)], paper=True)
+            return
         if step.get("rules"):
             self.ask(tr("folder"), step["title"], step["body"],
                      [(tr("unfold"), lambda: self.rules_page(0, self.advance))], paper=True)
@@ -237,12 +251,15 @@ class StoryFlow:
         step = self.record.step
         replies = step.get("replies")
         entry = tr("your_entry", choice=step["opts"][i]) if step["opts"] else None
+        chapter_before = self.record.chapter[0]
         self.record.advance(i, note, entry)
         self.save()
         if self.record.finished:
             self.show_ending()
             return
         self.walk()
+        if self.record.chapter[0] != chapter_before:
+            self.show_chapter()
         upcoming = self.record.step
         if self.record.case:
             case = self.record.case
