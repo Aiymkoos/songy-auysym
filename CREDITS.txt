@@ -1,24 +1,32 @@
 СОҢҒЫ АУЫСЫМ / ПОСТ 17
 
-Игровой код, сюжет, модели помещений и фигуры, вывески, шумы механизмов, интерфейс и шейдеры созданы для этой игры. Русские реплики записаны встроенным синтезатором речи Windows и обработаны частотным фильтром. Шрифты интерфейса загружаются из Windows.
-
-Иллюстрации ночного поста и двора созданы с помощью ImageGen для этой версии. Двор за стеклом дополняют шейдер капель дождя, металлические переплёты и отражения на полу.
+Игровой код, сюжет, процедурная low-poly модель объекта, фигура, вывески,
+синтезированные шумы (вентиляция, шаги, хлопок двери, датчик, телефон,
+сердцебиение, дыхание, гул аварийного режима), интерфейс и шейдеры
+созданы для этой игры. Русские реплики записаны встроенным синтезатором
+речи Windows и обработаны частотным фильтром. Казахский перевод текстов
+выполнен для версии 2.0. Шрифты интерфейса загружаются из Windows.
 
 Использованные проекты
-Panda3D — движок и DirectGUI, Modified BSD
+Panda3D — движок, DirectGUI, Audio3DManager, FilterManager, Modified BSD
 https://github.com/panda3d/panda3d
 Panda3D Samples — принцип вывода камеры в текстуру
 https://github.com/panda3d/panda3d/tree/master/samples/render-to-texture
-Moguri/panda3d-gltf — чтение оригинальной модели site17.glb, BSD-3-Clause
+Moguri/panda3d-gltf — чтение модели site17.glb, BSD-3-Clause
 https://github.com/Moguri/panda3d-gltf
 PyInstaller — сборка для Windows
 https://github.com/pyinstaller/pyinstaller
 
-Дополнительные референсы
-mattdesl/glsl-film-grain — изучение зерна и шума изображения. В игре собственный шейдер с развёрткой, помехами и зерном.
+Референсы (код не копировался)
+lettier/3d-game-shaders-for-beginners — идеи плёночного зерна, хроматической
+аберрации и тумана; в игре собственные шейдеры finish.frag и lighting.glsl.
+https://github.com/lettier/3d-game-shaders-for-beginners
+mattdesl/glsl-film-grain — зерно и шум изображения.
 https://github.com/mattdesl/glsl-film-grain
-inkle/ink — проект о ветвящихся историях. Здесь выбор, флаги и условия финалов реализованы в Python и JSON.
+inkle/ink — ветвящиеся истории; здесь выбор, флаги и финалы реализованы
+в Python и JSON.
 https://github.com/inkle/ink
-Moguri/panda3d-simplepbr — рендерер материалов PBR, зависимость загрузчика в окружении разработки. Художественный свет станции реализован собственной запечённой подсветкой и шейдером фонаря.
+Moguri/panda3d-simplepbr — зависимость загрузчика glTF в окружении разработки.
 https://github.com/Moguri/panda3d-simplepbr
 
+Сторонние библиотеки внутри сборки перечислены в THIRD-PARTY.txt.

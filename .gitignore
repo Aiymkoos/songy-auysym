@@ -5,3 +5,5 @@ build/
 dist/
 qa/
 *.tmp
+.pytest_cache/
+*.log

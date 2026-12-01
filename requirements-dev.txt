@@ -1,0 +1,5 @@
+# Для тестов, сборки exe и пересборки ресурсов (tools/*.py)
+pytest>=8
+pyinstaller==6.22.3
+pillow>=10
+numpy>=2

@@ -1,0 +1,22 @@
+СТОРОННИЕ КОМПОНЕНТЫ В СБОРКЕ LastShift.exe / ҮШІНШІ ТАРАП КОМПОНЕНТТЕРІ
+
+Сборка содержит интерпретатор Python и библиотеки, перечисленные ниже.
+Тексты лицензий Panda3D, panda3d-gltf и PyInstaller лежат внутри сборки
+в папке licenses/. Полный список зависимостей движка:
+https://docs.panda3d.org/1.10/python/distribution/thirdparty-licenses
+
+Python 3.13 ................ PSF License 2.0 ........ https://docs.python.org/3/license.html
+Panda3D 1.10.16 ............ Modified BSD ........... https://github.com/panda3d/panda3d
+  внутри движка:
+  OpenAL Soft ............... LGPL-2.1 ............... https://github.com/kcat/openal-soft
+  FreeType .................. FreeType License ....... https://freetype.org/license.html
+  zlib, libpng, libjpeg ..... zlib / libpng / IJG ... (см. ссылку на список Panda3D выше)
+  HarfBuzz .................. MIT .................... https://github.com/harfbuzz/harfbuzz
+  OpenSSL (libcrypto) ....... Apache-2.0 ............. https://www.openssl.org/source/license.html
+  NVIDIA Cg Toolkit (cg.dll)  бесплатная лицензия NVIDIA, разрешено распространение
+panda3d-gltf 1.3.0 ......... BSD-3-Clause ........... https://github.com/Moguri/panda3d-gltf
+PyInstaller 6.22 (загрузчик) GPL-2.0 с исключением для загрузчика
+                             https://github.com/pyinstaller/pyinstaller
+
+Шрифты Segoe UI, Consolas и Segoe Print не входят в сборку: игра берёт их
+из системной папки Windows\Fonts.
