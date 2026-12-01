@@ -1,33 +1,68 @@
+"""Данные сюжета, состояние смены (сохранение) и карта проходимости.
+
+* SITE  — помещения, точки осмотра и камеры (data/site.json);
+* STORY — правила, шаги, главы и финалы (data/night.json);
+* CASES — шесть расследований (data/cases.json);
+* SET   — данные, которые строит tools/build_site.py: препятствия,
+  надписи, лампы (assets/set.json).
+
+Record — всё, что нужно сохранить о текущей смене. Сохранение — JSON
+в %LOCALAPPDATA%\\SongyAuysym\\post17.json. Шаг сохраняется и номером,
+и идентификатором, поэтому правка сюжета не «сдвигает» старые сохранения.
+"""
+import hashlib
 import json
+import math
 import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+SAVE_VERSION = 2
+
+
 def read(rel):
-    return json.loads((ROOT/rel).read_text(encoding="utf-8"))
+    return json.loads((ROOT / rel).read_text(encoding="utf-8"))
+
 
 SITE = read("data/site.json")
 STORY = read("data/night.json")
 CASES = read("data/cases.json")
 SET = read("assets/set.json")
 NIGHT = STORY["steps"]
+STEP_INDEX = {step["id"]: i for i, step in enumerate(NIGHT)}
+# Дела привязаны к шагу по идентификатору; для быстрых проверок — номер шага.
+for _case in CASES:
+    _case["gate_index"] = STEP_INDEX[_case["gate"]] if isinstance(_case["gate"], str) else _case["gate"]
+STORY_FINGERPRINT = hashlib.sha1("|".join(step["id"] for step in NIGHT).encode()).hexdigest()[:12]
+START_POS = [-20.6, 0.15, -90.0, 0.0]   # у проходной, лицом в коридор
+
 
 def ending(flags):
-    if "transfer" in flags or ("witness" in flags and "named" in flags):
-        return "breach"
-    if {"bird", "original", "blank", "testimony"} <= set(flags):
-        return "last"
-    return "normal"
+    """Какой из трёх финалов получил игрок — по флагам его решений."""
+    flags = set(flags)
+    if "transfer" in flags or {"witness", "named"} <= flags or {"signed", "named"} <= flags:
+        return "breach"      # «Хаттаманы бұзу» — нарушение протокола
+    if {"bird", "original", "blank", "testimony"} <= flags:
+        return "last"        # «Соңғы ауысым» — последняя смена Алии
+    return "normal"          # «Қалыпты ауысым» — обычная смена
+
+
+def step_index(step_id):
+    return STEP_INDEX[step_id]
+
 
 class Record:
+    """Состояние одной смены."""
+
     def __init__(self):
-        self.index = 0
-        self.flags = []
-        self.notes = []
-        self.stamps = {}
-        self.closed = []
-        self.pos = [-12.1,4.15,26.,.5]
+        self.index = 0             # номер текущего шага сюжета
+        self.flags = []            # решения игрока
+        self.notes = []            # журнал: [[заголовок, текст], ...]
+        self.stamps = {}           # дело -> собранные улики
+        self.closed = []           # закрытые дела
+        self.pos = list(START_POS)
         self.finished = False
+        self.events = []           # сработавшие страшные события
 
     @property
     def step(self):
@@ -39,81 +74,136 @@ class Record:
 
     @property
     def case(self):
-        return next((c for c in CASES if c["gate"] == self.index and c["id"] not in self.closed),None)
+        """Открытое расследование на текущем шаге или None."""
+        return next((c for c in CASES if c["gate_index"] == self.index and c["id"] not in self.closed), None)
+
+    def passed(self, step_id):
+        return self.index > STEP_INDEX[step_id] or self.finished
 
     def tasks(self):
-        case=self.case
+        """Куда нужно подойти сейчас (ключи точек осмотра)."""
+        case = self.case
         if case:
-            found=self.stamps.get(case["id"],[])
+            found = self.stamps.get(case["id"], [])
             return [item[0] for item in case["items"] if item[0] not in found] or ["log"]
-        key=self.step["st"]
+        key = self.step["st"]
         return ["monitor" if key.startswith("feed") else key]
 
-    def narration(self,step):
-        for flag,body in step.get("variants",{}).items():
-            if flag in self.flags:return body
+    def narration(self, step):
+        for flag, body in step.get("variants", {}).items():
+            if flag in self.flags:
+                return body
         return step["body"]
 
-    def collect(self,station):
-        case=self.case
-        seen=self.stamps.setdefault(case["id"],[])
+    def collect(self, station):
+        case = self.case
+        seen = self.stamps.setdefault(case["id"], [])
         if station not in seen:
-            row=next(i for i in case["items"] if i[0]==station)
+            row = next(i for i in case["items"] if i[0] == station)
             seen.append(station)
-            self.notes.append([case["id"]+" / "+row[1],row[2]])
+            self.notes.append([case["id"] + " / " + row[1], row[2]])
 
-    def close_case(self):
-        case=self.case
+    def close_case(self, title):
+        case = self.case
         self.closed.append(case["id"])
-        self.notes.append(["Дело "+case["id"]+" · "+case["title"],case["options"][case["correct"]]])
+        self.notes.append([title, case["options"][case["correct"]]])
 
-    def advance(self,choice=0,note_override=None):
-        step=self.step
-        flag=step.get("flags",[None])[choice] if "flags" in step else None
-        if flag:self.flags.append(flag)
-        note=note_override if note_override is not None else self.narration(step)
-        if step["opts"]:note+="\n\nВаша запись — "+step["opts"][choice]+"."
-        if "replies" in step:note+="\n"+step["replies"][choice]
-        self.notes.append([self.chapter[1]+" / "+step["title"],note])
-        if self.index==len(NIGHT)-1:self.finished=True
-        else:self.index+=1
+    def advance(self, choice=0, note=None, entry_text=None):
+        """Завершает шаг: запоминает решение и пишет запись в журнал."""
+        step = self.step
+        flag = step["flags"][choice] if "flags" in step else None
+        if flag:
+            self.flags.append(flag)
+        text = note if note is not None else self.narration(step)
+        if step["opts"] and entry_text:
+            text += "\n\n" + entry_text
+        if "replies" in step:
+            text += "\n" + step["replies"][choice]
+        self.notes.append([self.chapter[1] + " / " + step["title"], text])
+        if self.index == len(NIGHT) - 1:
+            self.finished = True
+        else:
+            self.index += 1
 
-    def save(self,path):
-        path.parent.mkdir(parents=True,exist_ok=True)
-        tmp=path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(dict(version=1,**self.__dict__),ensure_ascii=False),encoding="utf-8")
-        os.replace(tmp,path)
+    # --- сохранение -------------------------------------------------------------
+    def save(self, path):
+        """Атомарная запись. Возвращает False, если файл записать не удалось."""
+        data = dict(version=SAVE_VERSION, story=STORY_FINGERPRINT, step_id=self.step["id"], **self.__dict__)
+        tmp = path.with_suffix(".tmp")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+            return True
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            return False
 
     @classmethod
-    def load(cls,path):
+    def load(cls, path):
+        """Читает сохранение. Любая ошибка — None (игра начнётся заново)."""
         try:
-            data=json.loads(path.read_text("utf-8"))
-            obj=cls()
-            if data["version"]!=1 or not 0<=data["index"]<len(NIGHT):return None
-            for key,default in vars(obj).copy().items():
-                if not isinstance(data[key],type(default)):return None
-                setattr(obj,key,data[key])
-            if len(obj.pos)!=4 or not all(isinstance(n,(float,int)) for n in obj.pos):return None
-            return obj
-        except (KeyError,ValueError,OSError,TypeError):return None
+            data = json.loads(path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or data.get("version") not in (1, SAVE_VERSION):
+            return None
+        record = cls()
+        for key, default in vars(cls()).items():
+            if key not in data:
+                if key in ("events",):
+                    continue           # нет в сохранениях версии 1
+                return None
+            value = data[key]
+            if type(value) is not type(default) and not (isinstance(default, list) and isinstance(value, list)):
+                return None
+            setattr(record, key, value)
+        if data.get("step_id") in STEP_INDEX:
+            record.index = STEP_INDEX[data["step_id"]]
+        if not 0 <= record.index < len(NIGHT):
+            return None
+        if not all(isinstance(n, list) and len(n) == 2 and all(isinstance(s, str) for s in n) for n in record.notes):
+            return None
+        if not all(isinstance(f, str) for f in record.flags + record.closed + record.events):
+            return None
+        pos = record.pos
+        if (len(pos) != 4 or not all(isinstance(n, (int, float)) and math.isfinite(n) for n in pos)
+                or not walkable(pos[0], pos[1])):
+            record.pos = list(START_POS)
+        return record
 
 
-def zone(x,y):
-    if -22<x<23 and -2<=y<=2:return "C"
-    for key,_,xa,xb,ya,yb,_,_ in SITE["rooms"]:
-        if xa<x<xb and ya<=y<=yb:return key
+# --- карта проходимости ------------------------------------------------------------
+PLAYER_RADIUS = 0.255
+DOOR_HALF_WIDTH = 1.15
+
+
+def zone(x, y):
+    """Ключ помещения в точке: C — коридор, G/W/E/T — комнаты, None — стена."""
+    if -22 < x < 23 and -2 <= y <= 2:
+        return "C"
+    for key, _, xa, xb, ya, yb, _, _ in SITE["rooms"]:
+        if xa < x < xb and ya <= y <= yb:
+            return key
     return None
 
-def floor_z(x,y):
-    return -min(2.7,max(0,(y-2)*.45)) if zone(x,y)=="T" else 0
 
-def walkable(x,y):
-    r=.255
-    for dx,dy in ((r,r),(r,-r),(-r,r),(-r,-r)):
-        if zone(x+dx,y+dy) is None:return False
-    for _,_,xa,xb,_,_,door,side in SITE["rooms"]:
-        boundary=2 if side=="north" else -2
-        if abs(y-boundary)<r+.09 and xa-r<x<xb+r and abs(x-door)>1.15-r:return False
-    return not any(xa-r<x<xb+r and ya-r<y<yb+r for xa,xb,ya,yb in SET["blockers"])
+def floor_z(x, y):
+    """Высота пола: в подвал ведёт пандус до -2.7 м."""
+    return -min(2.7, max(0, (y - 2) * .45)) if zone(x, y) == "T" else 0
 
 
+def walkable(x, y):
+    """Можно ли встать в точку: квадрат игрока целиком в помещении и не в предмете."""
+    r = PLAYER_RADIUS
+    for dx, dy in ((r, r), (r, -r), (-r, r), (-r, -r)):
+        if zone(x + dx, y + dy) is None:
+            return False
+    for _, _, xa, xb, _, _, door, side in SITE["rooms"]:
+        boundary = 2 if side == "north" else -2
+        if abs(y - boundary) < r + .09 and xa - r < x < xb + r and abs(x - door) > DOOR_HALF_WIDTH - r:
+            return False
+    return not any(xa - r < x < xb + r and ya - r < y < yb + r for xa, xb, ya, yb in SET["blockers"])

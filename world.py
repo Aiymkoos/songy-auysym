@@ -1,217 +1,556 @@
+"""Сцена объекта: здание, предметы, свет, камеры видеонаблюдения, фигура.
+
+Здание — одна low-poly модель assets/site17.glb, которую строит
+tools/build_site.py. Поверх неё во время игры создаются:
+* постеры, часы, надписи и вентилятор в подвале;
+* четыре камеры видеонаблюдения, которые рисуют сцену в текстуры
+  (render-to-texture) для мониторов в караулке и пульта;
+* «посетитель» — силуэт женщины в синем пальто: на камерах, в погоне
+  и как внезапный «фантом» в коридоре;
+* изменения обстановки по ходу ночи (пальто на стуле, мокрые следы);
+* финальная обработка кадра (assets/finish.frag).
+"""
 import math
-from pathlib import Path
+import random
+
 import gltf
 from direct.filter.FilterManager import FilterManager
 from panda3d.core import (
     BitMask32, CardMaker, Filename, Geom, GeomNode, GeomTriangles, GeomVertexData,
-    GeomVertexFormat, GeomVertexWriter, NodePath, Shader, TextNode, Texture, Vec3, LineSegs,
+    GeomVertexFormat, GeomVertexWriter, LineSegs, NodePath, PNMImage, Point3, Shader,
+    TextNode, Texture, TransparencyAttrib, Vec3, Vec4,
 )
-from night import ROOT, SITE, SET, floor_z
+
+import i18n
+from lighting import Lights
+from night import ROOT, SET, SITE, STORY, floor_z, zone
 
 PLAYER_MASK = BitMask32.bit(0)
-FEED_MASKS = [BitMask32.bit(i+1) for i in range(4)]
+FEED_MASKS = [BitMask32.bit(i + 1) for i in range(4)]
+SENSOR_POS = (-0.5, 3.3, 1.42)
+# Где стоит фигура на каждом канале камеры (шаги с полем "ghost").
+GHOST_SPOTS = [(-15.6, 8.45, 0), (4.5, 10.3, 0), (-3.5, -9.6, 0), (18.5, 11, -2.7)]
+POSTERS = [
+    ("ears", -18.8, 12.86, 2.86, .91, 1.21, 0),
+    ("shift", -20.87, 7.3, 2.13, .98, 1.31, 90),
+    ("clock", -11.3, 12.87, 2.84, .76, .76, 0),
+    ("relay", -7.88, -8.1, 2.05, .97, 1.30, 90),
+    ("ears", 17.1, 19.89, -.77, .93, 1.24, 0),
+    ("shift", 13.65, 1.88, 1.98, .9, 1.2, 0),
+    ("relay", 6.2, 18.88, 1.89, 1.27, 1.69, 0),
+]
+
 
 def filename(path):
+    """Путь Windows (в том числе с кириллицей) в формате Panda3D."""
     return Filename.fromOsSpecific(str(path)).getFullpath()
 
-def card(parent,name,rect):
-    maker=CardMaker(name);maker.setFrame(*rect)
-    node=parent.attachNewNode(maker.generate())
+
+def card(parent, name, rect):
+    maker = CardMaker(name)
+    maker.setFrame(*rect)
+    node = parent.attachNewNode(maker.generate())
     node.setTwoSided(True)
     return node
 
-def silhouette(parent):
-    data=GeomVertexData("night visitor",GeomVertexFormat.getV3c4(),Geom.UHStatic)
-    verts=GeomVertexWriter(data,"vertex");colors=GeomVertexWriter(data,"color")
-    tri=GeomTriangles(Geom.UHStatic)
-    def rings(cx,cy,rows,col):
-        start=data.getNumRows()
-        for z,rx,ry,dx in rows:
-            for i in range(8):
-                a=math.tau*i/8
-                verts.addData3(cx+dx+rx*math.cos(a),cy+ry*math.sin(a),z)
-                s=.60+.4*i/7
-                colors.addData4(*[v*s for v in col],1)
-        for j in range(len(rows)-1):
-            for i in range(8):
-                a=start+j*8+i;b=start+j*8+(i+1)%8
-                tri.addVertices(a,b,b+8);tri.addVertices(a,b+8,a+8)
-    for side in (-1,1):
-        rings(.12*side,0,[(0,.085,.16,0),(.13,.084,.105,0),(.94,.092,.10,0)],(.11,.13,.12))
-        rings(.28*side,0,[(.61,.063,.08,.061*side),(.80,.076,.09,.055*side),(1.42,.10,.13,0)],(.16,.19,.17))
-    rings(0,0,[(.4,.33,.22,0),(.56,.36,.23,0),(1.15,.23,.16,0),(1.47,.32,.18,0),(1.55,.145,.12,0)],(.20,.235,.218))
-    rings(0,0,[(1.45,.07,.07,0),(1.57,.11,.11,0),(1.65,.14,.13,0),(1.815,.14,.14,.01),(1.875,.04,.06,.018),(1.88,.002,.002,.018)],(.47,.43,.32))
-    geom=Geom(data);geom.addPrimitive(tri);node=GeomNode("visitor");node.addGeom(geom)
-    out=parent.attachNewNode(node);out.setTwoSided(True);out.setLightOff()
-    return out
+
+def solid_box(parent, name, w, d, h, color):
+    """Параллелепипед с нормалями (центр основания в нуле) для освещаемых предметов."""
+    data = GeomVertexData(name, GeomVertexFormat.getV3n3c4(), Geom.UHStatic)
+    vertex = GeomVertexWriter(data, "vertex")
+    normal = GeomVertexWriter(data, "normal")
+    tint = GeomVertexWriter(data, "color")
+    tris = GeomTriangles(Geom.UHStatic)
+    x, y = w / 2, d / 2
+    faces = [
+        ((0, -1, 0), [(-x, -y, 0), (x, -y, 0), (x, -y, h), (-x, -y, h)]),
+        ((1, 0, 0), [(x, -y, 0), (x, y, 0), (x, y, h), (x, -y, h)]),
+        ((0, 1, 0), [(x, y, 0), (-x, y, 0), (-x, y, h), (x, y, h)]),
+        ((-1, 0, 0), [(-x, y, 0), (-x, -y, 0), (-x, -y, h), (-x, y, h)]),
+        ((0, 0, 1), [(-x, -y, h), (x, -y, h), (x, y, h), (-x, y, h)]),
+        ((0, 0, -1), [(-x, y, 0), (x, y, 0), (x, -y, 0), (-x, -y, 0)]),
+    ]
+    for direction, corners in faces:
+        start = data.getNumRows()
+        for corner in corners:
+            vertex.addData3(*corner)
+            normal.addData3(*direction)
+            tint.addData4(*color)
+        tris.addVertices(start, start + 1, start + 2)
+        tris.addVertices(start, start + 2, start + 3)
+    geom = Geom(data)
+    geom.addPrimitive(tris)
+    node = GeomNode(name)
+    node.addGeom(geom)
+    return parent.attachNewNode(node)
+
+
+def silhouette(parent, coat=(.07, .09, .15), head=(.17, .16, .14)):
+    """Процедурная фигура из колец-сечений: ноги, пальто, плечи, голова, глаза."""
+    data = GeomVertexData("night visitor", GeomVertexFormat.getV3n3c4(), Geom.UHStatic)
+    verts = GeomVertexWriter(data, "vertex")
+    norms = GeomVertexWriter(data, "normal")
+    colors = GeomVertexWriter(data, "color")
+    tri = GeomTriangles(Geom.UHStatic)
+    sides = 10
+
+    def rings(cx, cy, rows, col):
+        start = data.getNumRows()
+        for z, rx, ry, dx in rows:
+            for i in range(sides):
+                a = math.tau * i / sides
+                verts.addData3(cx + dx + rx * math.cos(a), cy + ry * math.sin(a), z)
+                norms.addData3(math.cos(a), math.sin(a), 0)
+                shade = .75 + .25 * math.sin(a)
+                colors.addData4(*[v * shade for v in col], 1)
+        for j in range(len(rows) - 1):
+            for i in range(sides):
+                a = start + j * sides + i
+                b = start + j * sides + (i + 1) % sides
+                tri.addVertices(a, b, b + sides)
+                tri.addVertices(a, b + sides, a + sides)
+
+    tall = 1.06   # чуть выше человека — фигура «неправильная»
+    for side in (-1, 1):
+        rings(.1 * side, 0, [(0, .07, .12, 0), (.14, .07, .09, 0), (.98 * tall, .08, .085, 0)], (.04, .045, .05))
+        rings(.27 * side, 0, [(.66 * tall, .05, .06, .05 * side), (.86 * tall, .06, .07, .045 * side),
+                              (1.45 * tall, .085, .1, 0)], coat)
+    rings(0, 0, [(.32, .29, .2, 0), (.5, .31, .21, 0), (1.15 * tall, .2, .14, 0),
+                 (1.48 * tall, .28, .16, 0), (1.56 * tall, .12, .1, 0)], coat)
+    rings(0, 0, [(1.5 * tall, .06, .06, 0), (1.6 * tall, .1, .1, 0), (1.69 * tall, .125, .12, 0),
+                 (1.84 * tall, .125, .125, 0), (1.9 * tall, .04, .05, 0), (1.91 * tall, .002, .002, 0)], head)
+    geom = Geom(data)
+    geom.addPrimitive(tri)
+    node = GeomNode("visitor")
+    node.addGeom(geom)
+    figure = parent.attachNewNode("visitor root")
+    body = figure.attachNewNode(node)
+    body.setTwoSided(True)
+    # Глаза: два бледных пятна, которые светятся сами (emissive).
+    for side in (-1, 1):
+        eye = card(figure, "eye", (-.018, .018, -.009, .009))
+        eye.setPos(.042 * side, .118, 1.77 * tall)
+        eye.setColor(.85, .88, .8, 1)
+        eye.setShaderInput("emissive", 1.0)
+    return figure
+
+
+def footprint_texture():
+    """Текстура мокрого следа ботинка (рисуется при запуске, без файлов)."""
+    image = PNMImage(32, 64, 4)
+    image.fill(0, 0, 0)
+    image.alphaFill(0)
+    for y in range(64):
+        for x in range(32):
+            u, v = (x - 15.5) / 13.0, (y - 31.5) / 30.0
+            sole = (u / (0.82 if v > 0 else 0.95)) ** 2 + ((v - 0.1) / 0.9) ** 2
+            heel = (u / 0.8) ** 2 + ((v + 0.72) / 0.26) ** 2
+            if sole < 1.0 and v > -0.38 or heel < 1.0:
+                image.setAlpha(x, y, 0.9 - 0.4 * min(1.0, sole))
+    texture = Texture("wet footprint")
+    texture.load(image)
+    return texture
+
+
+class Phantom:
+    """Внезапное появление фигуры, которое видит только игрок.
+
+    vanish: "torch" — исчезает, если навести на неё фонарь;
+            "look" — исчезает, если смотреть прямо на неё;
+            "seconds" — исчезает через заданное время.
+    """
+
+    def __init__(self, site, figure):
+        self.site = site
+        self.figure = figure
+        self.figure.hide()
+        self.active = False
+        self.mode = "seconds"
+        self.left = 0.0
+        self.watched = 0.0
+
+    def appear(self, position, heading, vanish, seconds):
+        self.figure.setPos(position)
+        # show() снимает общий запрет, затем фигуру скрываем от камер наблюдения.
+        self.figure.show()
+        for mask in FEED_MASKS:
+            self.figure.hide(mask)
+        self.active = True
+        self.mode = vanish
+        self.left = min(8.0, seconds)
+        self.watched = 0.0
+
+    def vanish(self, quietly=False):
+        if not self.active:
+            return
+        self.active = False
+        self.figure.hide()
+        if not quietly:
+            app = self.site.app
+            app.audio.play("static", .45)
+            self.site.lights.flicker(lamps=None, seconds=.35, depth=.95)
+
+    def update(self, app, dt):
+        if not self.active:
+            return
+        eye = app.camera.getPos(app.render)
+        here = self.figure.getPos(app.render)
+        self.figure.lookAt(Point3(eye.x, eye.y, here.z))
+        self.figure.setAlphaScale(random.uniform(.82, 1.0))
+        offset = here + Vec3(0, 0, 1.2) - eye
+        distance = offset.length()
+        offset.normalize()
+        facing = offset.dot(app.camera.getQuat(app.render).getForward())
+        self.left -= dt
+        if self.mode == "torch" and app.torch and facing > .975 and distance < 30:
+            self.vanish()
+        elif self.mode == "look" and facing > .97:
+            self.watched += dt
+            if self.watched > .35:
+                self.vanish()
+        if self.active and (self.left <= 0 or distance < 2.0 or app.mode != "walk"):
+            self.vanish(quietly=app.mode != "walk")
+
 
 class Site:
-    def __init__(self,app):
-        self.app=app
-        self.node=NodePath(gltf.load_model(str(ROOT/"assets/site17.glb")))
-        self.node.reparentTo(app.render)
+    def __init__(self, app):
+        self.app = app
+        render = app.render
+        gsg = app.win.getGsg()
+        version = (gsg.getDriverShaderVersionMajor(), gsg.getDriverShaderVersionMinor())
+        # Шейдеры написаны на GLSL 1.30. На старых драйверах игра идёт без них.
+        self.shader_ok = gsg.getSupportsBasicShaders() and version >= (1, 30)
+        self.node = NodePath(gltf.load_model(str(ROOT / "assets/site17.glb")))
+        self.node.reparentTo(render)
         self.node.setLightOff()
-        self.shader_ok=app.win.getGsg().getSupportsBasicShaders()
+        render.setShaderInput("emissive", 0.0)
+        render.setShaderInput("tick", 0.0)
+        render.setShaderInput("torch_pos", Vec3(0))
+        render.setShaderInput("torch_dir", Vec3(0, 1, 0))
+        render.setShaderInput("torch_on", 0.0)
+        render.setShaderInput("visitor", Vec4(0, 0, -50, 0))
+        render.setShaderInput("sensor", Vec4(*SENSOR_POS, 0))
+        self.lights = Lights(render, SET["lamps"], SET["emergency"])
         if self.shader_ok:
-            self.node.setShader(Shader.load(Shader.SL_GLSL,filename(ROOT/"assets/scene.vert"),filename(ROOT/"assets/scene.frag")),50)
-            finish=app.loader.loadTexture(filename(ROOT/"assets/patina.png"))
-            finish.setWrapU(Texture.WMRepeat);finish.setWrapV(Texture.WMRepeat)
-            finish.setMinfilter(Texture.FTLinearMipmapLinear)
-            self.node.setShaderInput("patina",finish)
-            self.node.setShaderInput("floor_light",app.loader.loadTexture(filename(ROOT/"assets/floor-light.png")))
-        self.glass=[]
-        yard_shader=Shader.load(Shader.SL_GLSL,filename(ROOT/"assets/scene.vert"),filename(ROOT/"assets/yard.frag")) if self.shader_ok else None
-        panorama=app.loader.loadTexture(filename(ROOT/"assets/night-yard.png"))
-        for x,y,z,w,h in [(-15.6,12.76,2.65,5.1,1.62),(3.,18.77,2.41,6.9,2.15)]:
-            glass=card(app.render,"yard beyond glass",(-w/2,w/2,-h/2,h/2))
-            glass.setPos(x,y+.039,z);glass.setColor(.82,.88,.91,1);glass.setTexture(panorama)
-            if yard_shader:
-                glass.setShader(yard_shader);glass.setShaderInput("tick",0.)
-            self.glass.append(glass)
-        self.fan=self.extractor()
-        self.node.setShaderInput("power",1.)
-        self.node.setShaderInput("torch_pos",Vec3(0))
-        self.node.setShaderInput("torch_dir",Vec3(0,1,0))
-        self.node.setShaderInput("torch_on",0.)
-        for art,x,y,z,w,h,heading in [
-            ("ears",-18.8,12.86,2.86,.91,1.21,0),
-            ("shift",-20.87,7.3,2.13,.98,1.31,90),
-            ("clock",-11.3,12.87,2.84,.76,.76,0),
-            ("relay",-7.88,-8.1,2.05,.97,1.30,90),
-            ("ears",17.1,19.89,-.77,.93,1.24,0),
-            ("shift",13.65,1.88,1.98,.9,1.2,0),
-            ("relay",6.2,18.88,1.89,1.27,1.69,0),
-        ]:
-            n=card(app.render,art,(-w/2,w/2,-h/2,h/2))
-            n.setPos(x,y,z);n.setH(heading)
-            n.setTexture(app.loader.loadTexture(filename(ROOT/("assets/"+art+".png"))))
-            n.setColorScale(.70,.72,.65,1);n.setLightOff()
-        def stencil(x,y,z,size,h=0):
-            t=TextNode("shift evidence");t.setFont(app.font_m);t.setTextColor(.93,.75,.46,1)
-            t.setAlign(TextNode.ACenter)
-            n=app.render.attachNewNode(t);n.setPos(x,y,z);n.setH(h);n.setScale(size)
-            return t
-        self.seal=stencil(7.54,15.13,1.08,.135)
-        self.badge=stencil(9.6,-1.697,1.19,.122,180)
-        self.evidence_stage=None
-        for s,x,y,z,size,h,col in SET["labels"]:
-            txt=TextNode(s);txt.setFont(app.font_b);txt.setText(s);txt.setTextColor(*col,1);txt.setAlign(TextNode.ACenter)
-            node=app.render.attachNewNode(txt);node.setPos(x,y,z);node.setH(h);node.setScale(size)
-        self.visitor=silhouette(app.render)
+            def shader(vert, frag):
+                return Shader.load(Shader.SL_GLSL, filename(ROOT / "assets" / vert), filename(ROOT / "assets" / frag))
+            render.setShader(shader("prop.vert", "prop.frag"), 10)
+            self.node.setShader(shader("scene.vert", "scene.frag"), 50)
+            patina = app.loader.loadTexture(filename(ROOT / "assets/patina.png"))
+            patina.setWrapU(Texture.WMRepeat)
+            patina.setWrapV(Texture.WMRepeat)
+            patina.setMinfilter(Texture.FTLinearMipmapLinear)
+            self.node.setShaderInput("patina", patina)
+            self.node.setShaderInput("floor_light", app.loader.loadTexture(filename(ROOT / "assets/floor-light.png")))
+        self.build_windows()
+        self.fan = self.extractor()
+        self.build_posters()
+        self.seal = self.stencil(7.54, 15.13, 1.08, .135)
+        self.badge = self.stencil(9.6, -1.697, 1.19, .122, 180)
+        self.label_root = render.attachNewNode("signs")
+        self.relabel()
+        self.changes = {}
+        self.build_changes()
+        # Фигуры: посетитель на камерах и в погоне, фантом, двойник игрока.
+        self.visitor = silhouette(render)
         self.visitor.hide()
-        self.buffers=[];self.textures=[];self.feed_cams=[];self.screens=[]
-        self.crt=None
+        self.phantom = Phantom(self, silhouette(render))
+        self.double = silhouette(render, coat=(.13, .16, .14), head=(.2, .17, .14))
+        self.double.hide()
+        self.ghost_id = None
+        self.sensor_until = 0.0
+        self.clock = 0.0
+        self.build_cctv()
+        self.build_filter()
+
+    # --- построение сцены --------------------------------------------------
+    def build_windows(self):
+        """Окна караулки и склада с видом на ночную промзону."""
+        app = self.app
+        self.glass = []
+        yard = None
         if self.shader_ok:
-            self.crt=Shader.load(Shader.SL_GLSL,filename(ROOT/"assets/crt.vert"),filename(ROOT/"assets/crt.frag"))
-        app.cam.node().setCameraMask(PLAYER_MASK)
-        for i,(_,_,pos,target) in enumerate(SITE["cameras"]):
-            tex=Texture("channel "+str(i))
-            buffer=app.win.makeTextureBuffer("CCTV "+str(i),384,240,tex)
-            if not buffer: raise RuntimeError("Не удалось создать видеобуфер CCTV.")
-            buffer.setClearColor((.035,.05,.052,1))
-            cam=app.makeCamera(buffer,scene=app.render,camName="CAM"+str(i))
-            cam.reparentTo(app.render);cam.setPos(*pos);cam.lookAt(*target)
-            cam.node().setCameraMask(FEED_MASKS[i])
-            cam.node().getLens().setAspectRatio(1.6);cam.node().getLens().setFov(79)
-            cam.node().getLens().setNearFar(.08,90)
-            self.buffers.append(buffer); self.textures.append(tex); self.feed_cams.append(cam)
-        for x,i in [(-17.3,0),(-15.5,1),(-13.8,2)]:
-            screen=card(app.render,"CRT",(-.69,.69,0,.84))
-            screen.setPos(x,11.14,1.39)
-            # Prevent feedback in the room camera.
-            screen.hide(FEED_MASKS[0])
-            self.apply_feed(screen,i);self.screens.append(screen)
-        self.channel=1
-        self.frame=0
-        self.ghost_id=None
-        # Keep a separate copy of the four empty rooms at handover. The live
-        # buffers can then change or freeze without changing the reference.
-        self.seal.setText("Б-41");self.badge.setText("А. САРСЕН")
-        app.graphicsEngine.renderFrame()
-        app.graphicsEngine.renderFrame()
-        self.reference=[b.getScreenshot() for b in self.buffers]
-        if self.shader_ok:
-            self.finish_filter=FilterManager(app.win,app.cam)
-            scene_color=Texture("night exposure")
-            quad=self.finish_filter.renderSceneInto(colortex=scene_color)
-            if quad:
-                scene_color.setMinfilter(Texture.FTLinear);scene_color.setMagfilter(Texture.FTLinear)
-                quad.setTexture(scene_color)
-                quad.setShader(Shader.load(Shader.SL_GLSL,filename(ROOT/"assets/crt.vert"),filename(ROOT/"assets/finish.frag")))
+            yard = Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/scene.vert"), filename(ROOT / "assets/yard.frag"))
+        panorama = app.loader.loadTexture(filename(ROOT / "assets/night-yard.png"))
+        for x, y, z, w, h in [(-15.6, 12.76, 2.65, 5.1, 1.62), (3., 18.77, 2.41, 6.9, 2.15)]:
+            glass = card(app.render, "yard beyond glass", (-w / 2, w / 2, -h / 2, h / 2))
+            glass.setPos(x, y + .039, z)
+            glass.setColor(.82, .88, .91, 1)
+            glass.setTexture(panorama)
+            if yard:
+                glass.setShader(yard, 20)
+            self.glass.append(glass)
+
+    def build_posters(self):
+        app = self.app
+        for art, x, y, z, w, h, heading in POSTERS:
+            poster = card(app.render, art, (-w / 2, w / 2, -h / 2, h / 2))
+            poster.setPos(x, y, z)
+            poster.setH(heading)
+            poster.setTexture(app.loader.loadTexture(filename(ROOT / ("assets/" + art + ".png"))))
+            poster.setColorScale(.8, .82, .75, 1)
+
+    def stencil(self, x, y, z, size, heading=0):
+        """Надпись на предмете, которая меняется по сюжету (номер пломбы, пропуск)."""
+        text = TextNode("shift evidence")
+        text.setFont(self.app.font_m)
+        text.setTextColor(.93, .75, .46, 1)
+        text.setAlign(TextNode.ACenter)
+        node = self.app.render.attachNewNode(text)
+        node.setPos(x, y, z)
+        node.setH(heading)
+        node.setScale(size)
+        return text
+
+    def relabel(self):
+        """Надписи на стенах — на выбранном языке (вызывается и при смене языка)."""
+        self.label_root.getChildren().detach()
+        rooms = {room[0]: room[1] for room in SITE["rooms"]}
+        for text, x, y, z, size, heading, color in SET["labels"]:
+            key = text.split("   /   ")[0]
+            if key in rooms and "   /   " in text:
+                text = key + "   /   " + rooms[key].upper()
+            else:
+                text = i18n.sign(text)
+            label = TextNode(text)
+            label.setFont(self.app.font_b)
+            label.setText(text)
+            label.setTextColor(*color, 1)
+            label.setAlign(TextNode.ACenter)
+            node = self.label_root.attachNewNode(label)
+            node.setPos(x, y, z)
+            node.setH(heading)
+            node.setScale(size)
 
     def extractor(self):
-        vent=self.app.render.attachNewNode("lower extraction fan")
-        vent.setPos(19.6,19.78,-.65)
-        back=card(vent,"housing",(-1.,1.,-1.,1.));back.setColor(.075,.094,.099,1)
-        rotor=vent.attachNewNode("rotor");rotor.setY(-.035)
+        """Вытяжной вентилятор в подвале: крутится, пока не начнётся погоня."""
+        vent = self.app.render.attachNewNode("lower extraction fan")
+        vent.setPos(19.6, 19.78, -.65)
+        back = card(vent, "housing", (-1., 1., -1., 1.))
+        back.setColor(.075, .094, .099, 1)
+        rotor = vent.attachNewNode("rotor")
+        rotor.setY(-.035)
         for i in range(7):
-            blade=card(rotor,"pressed blade",(.10,.27,.04,.75))
-            blade.setR(i*360/7);blade.setColor(.33,.35,.31,1)
-        bars=LineSegs();bars.setThickness(2);bars.setColor(.23,.27,.26,1)
-        for radius in (.15,.4,.61,.83,.88):
+            blade = card(rotor, "pressed blade", (.10, .27, .04, .75))
+            blade.setR(i * 360 / 7)
+            blade.setColor(.33, .35, .31, 1)
+        bars = LineSegs()
+        bars.setThickness(2)
+        bars.setColor(.23, .27, .26, 1)
+        for radius in (.15, .4, .61, .83, .88):
             for i in range(65):
-                angle=i*math.tau/64
-                point=(radius*math.cos(angle),-.055,radius*math.sin(angle))
-                (bars.moveTo if i==0 else bars.drawTo)(*point)
+                angle = i * math.tau / 64
+                point = (radius * math.cos(angle), -.055, radius * math.sin(angle))
+                (bars.moveTo if i == 0 else bars.drawTo)(*point)
         for i in range(8):
-            a=i*math.tau/8
-            bars.moveTo(0,-.056,0);bars.drawTo(.88*math.cos(a),-.056,.88*math.sin(a))
+            a = i * math.tau / 8
+            bars.moveTo(0, -.056, 0)
+            bars.drawTo(.88 * math.cos(a), -.056, .88 * math.sin(a))
         vent.attachNewNode(bars.create())
         return rotor
 
-    def apply_feed(self,node,i):
-        node.setTexture(self.textures[i],1)
-        if self.crt:node.setShader(self.crt)
-        node.setShaderInput("tick",0.);node.setShaderInput("damage",0.)
+    def build_changes(self):
+        """Предметы, которые появляются по ходу ночи (данные в data/events.json)."""
+        render = self.app.render
+        # Синее пальто на стуле караулки — его упоминает голос в трубке.
+        coat = render.attachNewNode("blue coat")
+        solid_box(coat, "coat back", .66, .16, .62, (.1, .15, .3, 1)).setPos(0, 0, .5)
+        solid_box(coat, "coat sleeve", .13, .13, .55, (.09, .13, .27, 1)).setPos(.3, -.08, .35)
+        solid_box(coat, "coat collar", .5, .2, .08, (.08, .11, .22, 1)).setPos(0, .02, 1.12)
+        mitten = solid_box(coat, "mitten", .09, .05, .11, (.7, .62, .45, 1))
+        mitten.setPos(-.2, -.1, .46)
+        coat.setPos(-14.6, 8.68, 0)
+        coat.hide()
+        self.changes["coat"] = coat
+        # Мокрые следы от проходной до склада.
+        trail = render.attachNewNode("wet footprints")
+        texture = footprint_texture()
+        points = [(-20.8, .4), (-15.0, .55), (-6.0, .7), (2.2, .9), (3.0, 2.6), (3.4, 6.0), (4.2, 9.4)]
+        rng = random.Random(41)
+        step = 0
+        for (xa, ya), (xb, yb) in zip(points, points[1:]):
+            length = math.hypot(xb - xa, yb - ya)
+            heading = math.degrees(math.atan2(-(xb - xa), yb - ya))
+            for k in range(int(length / .68)):
+                t = k * .68 / length
+                side = .11 if step % 2 else -.11
+                nx, ny = -(yb - ya) / length, (xb - xa) / length
+                print_card = card(trail, "footprint", (-.065, .065, -.14, .14))
+                print_card.setPos(xa + (xb - xa) * t + nx * side, ya + (yb - ya) * t + ny * side, .012)
+                print_card.setHpr(heading + rng.uniform(-6, 6), -90, 0)
+                step += 1
+        trail.setTexture(texture)
+        trail.setColor(.04, .05, .06, .62)
+        trail.setTransparency(TransparencyAttrib.MAlpha)
+        trail.setDepthOffset(2)
+        trail.hide()
+        self.changes["footprints"] = trail
 
-    def ghost(self,channel=None,hunt=False):
-        key=(channel,hunt)
-        if self.ghost_id==key:return
-        self.ghost_id=key
+    def build_cctv(self):
+        """Четыре камеры: каждая рисует сцену в свою текстуру 384×240."""
+        app = self.app
+        self.buffers, self.textures, self.feed_cams, self.screens = [], [], [], []
+        self.crt = None
+        if self.shader_ok:
+            self.crt = Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/crt.vert"), filename(ROOT / "assets/crt.frag"))
+        app.cam.node().setCameraMask(PLAYER_MASK)
+        for i, (_, _, pos, target) in enumerate(SITE["cameras"]):
+            texture = Texture("channel " + str(i))
+            buffer = app.win.makeTextureBuffer("CCTV " + str(i), 384, 240, texture)
+            if not buffer:
+                raise RuntimeError("Не удалось создать видеобуфер CCTV.")
+            buffer.setClearColor((.012, .018, .02, 1))
+            texture.setMinfilter(Texture.FTLinearMipmapLinear)
+            cam = app.makeCamera(buffer, scene=app.render, camName="CAM" + str(i))
+            cam.reparentTo(app.render)
+            cam.setPos(*pos)
+            cam.lookAt(*target)
+            cam.node().setCameraMask(FEED_MASKS[i])
+            lens = cam.node().getLens()
+            lens.setAspectRatio(1.6)
+            lens.setFov(79)
+            lens.setNearFar(.08, 90)
+            self.buffers.append(buffer)
+            self.textures.append(texture)
+            self.feed_cams.append(cam)
+        for x, i in [(-17.3, 0), (-15.5, 1), (-13.8, 2)]:
+            screen = card(app.render, "CRT", (-.69, .69, 0, .84))
+            screen.setPos(x, 11.14, 1.39)
+            screen.hide(FEED_MASKS[0])   # иначе камера 01 видит сама себя
+            self.apply_feed(screen, i)
+            self.screens.append(screen)
+        # Эталонные кадры пустых помещений в 23:40 — для сравнения [R].
+        self.seal.setText("Б-41")
+        self.badge.setText("А. САРСЕН")
+        app.graphicsEngine.renderFrame()
+        app.graphicsEngine.renderFrame()
+        self.reference = [buffer.getScreenshot() for buffer in self.buffers]
+
+    def build_filter(self):
+        """Финальная обработка кадра (FXAA, свечение, зерно, виньетка, страх)."""
+        self.finish = None
+        if not self.shader_ok:
+            return
+        app = self.app
+        self.finish_filter = FilterManager(app.win, app.cam)
+        scene_color = Texture("night exposure")
+        quad = self.finish_filter.renderSceneInto(colortex=scene_color)
+        if quad:
+            scene_color.setMinfilter(Texture.FTLinear)
+            scene_color.setMagfilter(Texture.FTLinear)
+            quad.setTexture(scene_color)
+            quad.setShader(Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/crt.vert"), filename(ROOT / "assets/finish.frag")))
+            quad.setShaderInput("tick", 0.0)
+            quad.setShaderInput("fear", 0.0)
+            quad.setShaderInput("brightness", 1.0)
+            self.finish = quad
+
+    # --- поведение -----------------------------------------------------------------
+    def apply_feed(self, node, i):
+        node.setTexture(self.textures[i], 1)
+        if self.crt:
+            node.setShader(self.crt, 60)
+        node.setShaderInput("tick", 0.)
+        node.setShaderInput("damage", 0.)
+
+    def ghost(self, channel=None, hunt=False):
+        """Где показывать посетителя: на канале камеры или в погоне (видит и игрок)."""
+        key = (channel, hunt)
+        if self.ghost_id == key:
+            return
+        self.ghost_id = key
         self.visitor.hide()
         if hunt:
-            self.visitor.setPos(19,18,-2.7);self.visitor.show()
+            self.visitor.show()
+            for mask in [PLAYER_MASK] + FEED_MASKS:
+                self.visitor.show(mask)
         elif channel is not None:
-            pos=[(-15.6,8.45,0),(4.5,10.3,0),(-3.5,-9.6,0),(18.5,11,-2.7)][channel]
-            self.visitor.setPos(*pos)
+            self.visitor.setPos(*GHOST_SPOTS[channel])
+            self.visitor.setH(180 if channel != 3 else 200)
             self.visitor.show()
             self.visitor.hide(PLAYER_MASK)
-            for i,mask in enumerate(FEED_MASKS):
-                if i==channel:self.visitor.show(mask)
-                else:self.visitor.hide(mask)
-        if hunt:
-            self.visitor.show(PLAYER_MASK)
-            for mask in FEED_MASKS:self.visitor.show(mask)
+            for i, mask in enumerate(FEED_MASKS):
+                if i == channel:
+                    self.visitor.show(mask)
+                else:
+                    self.visitor.hide(mask)
 
-    def update(self,app,dt):
-        self.frame+=1
-        index=app.record.index
-        evidence=(index>=8,index>=27)
-        if self.evidence_stage!=evidence:
-            self.seal.setText("Б-14" if evidence[0] else "Б-41")
-            self.badge.setText("А. САРСЕН    /    ПОСТ 17" if evidence[1] else "А. САРСЕН")
-            self.evidence_stage=evidence
-        hunt=app.hunting and app.mode=="walk"
-        if not app.hunting and app.mode not in ("pause","settings"):
-            self.fan.setR((self.fan.getR()+dt*169.)%360.)
-        for pane in self.glass:pane.setShaderInput("tick",app.elapsed)
-        channel=app.record.step.get("ghost")
-        self.ghost(channel,hunt)
-        selected=app.channel
-        # Stagger camera refresh for inexpensive, asynchronous security footage.
-        for i,b in enumerate(self.buffers):
-            live=app.mode=="cctv" and not app.reference_view
-            b.setActive((i==selected and live and not app.frozen) or
-                        (i==self.frame%4 and not (app.mode=="cctv" and app.frozen and i==selected)))
-        pos=app.camera.getPos(app.render)
-        self.node.setShaderInput("torch_pos",pos)
-        self.node.setShaderInput("torch_dir",app.camera.getQuat(app.render).getForward())
-        self.node.setShaderInput("torch_on",float(app.torch and app.mode=="walk"))
-        power=.70 if 17<=index<=20 or hunt else 1.
-        if index in (8,18,28) and math.sin(app.elapsed*1.7)>.975:power*=.70
-        self.node.setShaderInput("power",power)
-        for screen in self.screens:screen.setShaderInput("tick",app.elapsed)
-        if app.mode=="cctv" and app.video:
-            app.video.setShaderInput("tick",app.elapsed)
-            app.video.setShaderInput("damage",float(channel==selected and not app.reference_view))
+    def sensor_alarm(self, seconds):
+        self.sensor_until = self.clock + seconds
 
+    def apply_changes(self, index):
+        """Надписи и предметы, которые зависят от шага сюжета."""
+        state = {}
+        for change in self.app.events.changes:
+            if index >= change["from"]:
+                state.update({k: v for k, v in change.items() if k != "from"})
+        self.seal.setText(state.get("seal", "Б-41"))
+        self.badge.setText(state.get("badge", "А. САРСЕН"))
+        for key, node in self.changes.items():
+            if state.get(key):
+                node.show()
+            else:
+                node.hide()
+
+    def update(self, app, dt):
+        self.clock += dt
+        render = app.render
+        index = app.record.index
+        if getattr(self, "_changes_at", None) != index:
+            self._changes_at = index
+            self.apply_changes(index)
+        hunting = app.hunt.active and app.mode in ("walk", "hide", "caught")
+        # Вентилятор останавливается, когда в подвале шаги (правило 8).
+        if not app.hunt.active and app.mode not in ("pause", "settings"):
+            self.fan.setR((self.fan.getR() + dt * 169.) % 360.)
+        for pane in self.glass:
+            pane.setShaderInput("tick", app.elapsed)
+        channel = app.record.step.get("ghost")
+        self.ghost(channel, hunting)
+        self.phantom.update(app, dt)
+        # Двойник игрока на канале 01 (шаг «Дежурная на записи»).
+        if app.record.step.get("double") and app.mode == "cctv":
+            self.double.setPos(app.x, app.y - .35, 0)
+            self.double.setH(180)
+            self.double.show()
+            for mask in [PLAYER_MASK] + FEED_MASKS[1:]:
+                self.double.hide(mask)
+        else:
+            self.double.hide()
+        # Камеры рисуются только когда их видно: на пульте или в караулке.
+        selected = app.channel
+        in_guard_room = zone(app.x, app.y) == "G" and app.mode == "walk"
+        live = app.mode == "cctv" and not app.reference_view
+        # По очереди обновляется один монитор из трёх за кадр — дёшево и «асинхронно».
+        self.slot = (getattr(self, "slot", 0) + 1) % 3
+        for i, buffer in enumerate(self.buffers):
+            on_desk = in_guard_room and i == self.slot
+            buffer.setActive((i == selected and live and not app.frozen) or on_desk)
+        # Свет: этап сюжета, фонарь, фигура, датчик.
+        phase = app.events.phase(index)
+        self.lights.update(dt, mains=phase.get("mains", 1.0), emergency=phase.get("emergency", False),
+                           ambient=phase.get("ambient", .13))
+        render.setShaderInput("torch_pos", app.camera.getPos(render))
+        render.setShaderInput("torch_dir", app.camera.getQuat(render).getForward())
+        render.setShaderInput("torch_on", app.torch_level if app.mode == "walk" else 0.0)
+        render.setShaderInput("tick", app.elapsed)
+        if self.phantom.active:
+            render.setShaderInput("visitor", Vec4(self.phantom.figure.getPos(render) + Vec3(0, 0, 1), .55))
+        elif hunting:
+            aura = .1 if app.mode == "hide" else .4
+            render.setShaderInput("visitor", Vec4(self.visitor.getPos(render) + Vec3(0, 0, 1), aura))
+        else:
+            render.setShaderInput("visitor", Vec4(0, 0, -50, 0))
+        alarm = 0.0
+        if self.clock < self.sensor_until:
+            alarm = 1.0 if (self.clock * 4) % 1 < .55 else .15
+        render.setShaderInput("sensor", Vec4(*SENSOR_POS, alarm))
+        for screen in self.screens:
+            screen.setShaderInput("tick", app.elapsed)
+        if app.mode == "cctv" and app.video:
+            app.video.setShaderInput("tick", app.elapsed)
+            app.video.setShaderInput("damage", float(channel == selected and not app.reference_view))
+        if self.finish:
+            self.finish.setShaderInput("tick", app.elapsed)
+            self.finish.setShaderInput("fear", app.fear)
+            self.finish.setShaderInput("brightness", app.settings.brightness)

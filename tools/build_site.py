@@ -1,4 +1,14 @@
-"""Bake an original, vertex-lit industrial set into a standard binary glTF."""
+"""Процедурная low-poly модель объекта 17 → assets/site17.glb.
+
+Версия 2.0: в цветах вершин хранится чистый цвет материала (albedo),
+а освещение считает шейдер assets/scene.frag по списку ламп, который этот
+скрипт записывает в assets/set.json. Номер материала закодирован в целой
+части UV.x (64 * номер):
+  0 — обычная поверхность, 1 — стена, 2 — пол, 3 — металл, 4 — картон,
+  5 — светящаяся трубка/индикатор, 6 — линза аварийной лампы,
+  7 — индикатор датчика С-2.
+Запуск: python tools/build_site.py (нужны Pillow и numpy).
+"""
 import io
 import json
 import math
@@ -16,6 +26,8 @@ rng = random.Random(1704)
 positions, normals, colors, uvs = [], [], [], []
 blockers, labels, lights = [], [], []
 shadow_boxes=[]
+emergency=[]
+GLOW, EMERGENCY_LENS, SENSOR_LED = 5, 6, 7
 task_lights=[(-19.36,11.25,1.47,(.85,.46,.16)),(-15.55,10.9,1.62,(.08,.49,.43)),
              (20.9,16.2,-.87,(.72,.31,.11))]
 steel = (0.28, .34, .34)
@@ -33,15 +45,9 @@ def floor(x, y):
     return -min(2.7, max(0, (y-2)*.45)) if 15 <= x <= 23 and y > 2 else 0
 
 
-def lit(pt, color, face, glow):
-    x,y,z = pt
-    val = [.205, .245, .28]
-    for lx,ly,lz,lc in lights+task_lights:
-        weight = 1.28 / (1 + ((x-lx)**2+(y-ly)**2+.25*(z-lz)**2)*.29)
-        for i in range(3):
-            val[i] += lc[i]*weight
-    tone = .78 + .22*max(0, face[2]) + .11*face[1] + .055*face[0]
-    return tuple(max(0,min(1, c*(1.14 if glow else v*tone))) for c,v in zip(color,val))
+def albedo(color):
+    """Цвет материала без освещения: свет добавит шейдер."""
+    return tuple(max(0, min(1, c)) for c in color)
 
 
 def face(a,b,c,d, col, glow=False, surface=0):
@@ -51,8 +57,10 @@ def face(a,b,c,d, col, glow=False, surface=0):
     length = math.hypot(*n)
     normal = tuple(v/length for v in n)
     w,h = math.hypot(ux,uy,uz), math.hypot(vx,vy,vz)
-    # Subdivide long surfaces so a lamp makes a local pool of light.
-    nw,nh = max(1,math.ceil(w/2)),max(1,math.ceil(h/2))
+    if glow and surface == 0:
+        surface = GLOW
+    # Длинные поверхности режутся на куски по 4 м (меньше вершин, свет попиксельный).
+    nw,nh = max(1,math.ceil(w/4)),max(1,math.ceil(h/4))
     for j in range(nh):
         for i in range(nw):
             for s,t in ((i,j),(i+1,j),(i+1,j+1),(i,j),(i+1,j+1),(i,j+1)):
@@ -60,7 +68,7 @@ def face(a,b,c,d, col, glow=False, surface=0):
                 p = (a[0]+ux*s+vx*t,a[1]+uy*s+vy*t,a[2]+uz*s+vz*t)
                 positions.append((p[0],p[2],-p[1]))
                 normals.append((normal[0],normal[2],-normal[1]))
-                colors.append(lit(p,col,normal,glow))
+                colors.append(albedo(col))
                 uvs.append((64*surface+s*w*.52,t*h*.52))
 
 
@@ -98,7 +106,7 @@ def barrel(x,y,z,r,h,col,axis="z",n=12):
             for p,uv in zip((center,a,b),((.5,.5),(0,0),(1,0))):
                 positions.append((p[0],p[2],-p[1]))
                 normals.append((normal[0],normal[2],-normal[1]))
-                colors.append(lit(p,col,normal,False))
+                colors.append(albedo(col))
                 uvs.append(uv)
 
 
@@ -234,7 +242,7 @@ for x in (-2.8,7.7):
                 box(cx+.28,y-.548,level+.35,.20,.02,.13,paper)
         sign("Б  /  04" if x>0 else "А  /  02",x,y-.76,2.52,.12)
 desk(-3.7,12.2,1.86,1);sheet(-3.7,12.2,1.03)
-box(-.5,3.55,0,.38,.35,1.64,steel,True);box(-.5,3.36,1.34,.25,.03,.14,red,glow=True)
+box(-.5,3.55,0,.38,.35,1.64,steel,True);box(-.5,3.36,1.34,.25,.03,.14,red,surface=SENSOR_LED)
 sign("04",9.6,18.84,1.9,1.3)
 sign("СЕКЦИЯ  Б",2.7,18.74,3.77,.19)
 for x in [-5.45,11.38]:
@@ -329,6 +337,132 @@ for x in (-5,-3.7,-2.4,-1.1):
     for j,col in enumerate((red,yellow,mint)):
         barrel(x-.29+j*.26,-11.685,1.98,.058,.07,col,"y")
         box(x-.29+j*.26,-11.62,1.81,.17,.02,.051,paper)
+# --- Версия 2.0: аварийный свет и обстановка пустых зон -----------------------
+# Отдельный генератор случайных чисел, чтобы не менять уже существующие предметы.
+prng = random.Random(2026)
+
+
+def emergency_lamp(x, y, z, facing):
+    """Аварийный светильник на стене. facing — направление в помещение (dx, dy).
+
+    Корпус тёмный, линза — материал 6: шейдер подсвечивает её красным,
+    когда сеть обесточена. Точка света вынесена на 0.3 м от стены.
+    """
+    along_x = facing[1] != 0
+    w, d = (.38, .13) if along_x else (.13, .38)
+    box(x, y, z - .1, w, d, .2, black)
+    lw, ld = (.3, .15) if along_x else (.15, .3)
+    box(x, y, z - .075, lw, ld, .13, (.95, .24, .15), surface=EMERGENCY_LENS)
+    emergency.append([round(x + facing[0] * .3, 3), round(y + facing[1] * .3, 3), z])
+
+
+for door_x, wall_y, facing in ((-15, 1.76, (0, -1)), (3, 1.76, (0, -1)), (19, 1.76, (0, -1)), (-2, -1.76, (0, 1))):
+    emergency_lamp(door_x, wall_y, 3.62, facing)
+emergency_lamp(-21.84, 0, 3.55, (1, 0))      # над выходом
+emergency_lamp(-5.84, 12, 3.45, (1, 0))      # склад, западная стена
+emergency_lamp(4.84, -8, 3.3, (-1, 0))       # щитовая, восточная стена
+emergency_lamp(22.84, 14, .7, (-1, 0))       # подвал
+
+
+def shelf_unit(x, y, w, d, h=1.9, along_x=True, rows=4):
+    """Металлический стеллаж с папками и коробками."""
+    ww, dd = (w, d) if along_x else (d, w)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            box(x + a * (ww / 2 - .03), y + b * (dd / 2 - .03), 0, .05, .05, h, steel)
+    for k in range(rows):
+        z = .12 + k * (h - .15) / (rows - 1)
+        box(x, y, z, ww, dd, .04, steel)
+        if k == rows - 1:
+            continue
+        count = int((w - .1) / .09)
+        for i in range(count):
+            if prng.random() < .2:
+                continue
+            offset = -w / 2 + .08 + i * .09
+            tall = prng.uniform(.24, .34)
+            col = prng.choice([(.20, .28, .42), (.45, .16, .12), (.55, .50, .30), (.25, .35, .30)])
+            if along_x:
+                box(x + offset, y, z + .04, .07, dd * .8, tall, col, surface=4)
+            else:
+                box(x, y + offset, z + .04, dd * .8, .07, tall, col, surface=4)
+    blockers.append([x - ww / 2, x + ww / 2, y - dd / 2, y + dd / 2])
+    shadow_boxes.append((x - ww / 2, x + ww / 2, y - dd / 2, y + dd / 2, 0, h))
+
+
+# Караулка: задняя половина комнаты (у двери) была пустой.
+shelf_unit(-19.6, 2.36, 1.8, .42)
+box(-20.6, 4.2, 0, .36, .36, 1.0, cream, True)                     # кулер
+barrel(-20.6, 4.2, 1.0, .15, .42, (.42, .62, .72))
+box(-20.6, 4.015, .78, .05, .03, .05, red, glow=True)
+barrel(-20.55, 6.0, 0, .03, 1.82, black)                              # вешалка
+barrel(-20.55, 6.0, 0, .22, .03, black)
+for angle in range(0, 360, 90):
+    a = math.radians(angle)
+    box(-20.55 + .1 * math.cos(a), 6.0 + .1 * math.sin(a), 1.72, .05, .05, .06, steel)
+box(-20.55, 6.13, .95, .42, .12, .78, (.16, .2, .17))                 # рабочая куртка
+blockers.append([-20.8, -20.3, 5.75, 6.25])
+desk(-11.6, 2.5, 1.3, .62)                                            # чайный столик
+barrel(-11.95, 2.5, 1.03, .11, .2, steel)                             # чайник
+box(-11.8, 2.5, 1.12, .07, .03, .1, black)
+for i, col in enumerate((cream, red, mint)):
+    barrel(-11.45 + i * .17, 2.42 + (i % 2) * .1, 1.03, .045, .09, col)
+for j in range(3):                                                    # картотека
+    box(-9.32, 3.7 + j * .58, 0, .52, .55, 1.32, steel, True)
+    for k in range(3):
+        box(-9.59, 3.7 + j * .58, .25 + k * .4, .02, .4, .03, black)
+box(-20.93, 8.6, 1.25, .04, 1.3, .85, (.45, .33, .2))                 # доска объявлений
+for i in range(4):
+    box(-20.9, 8.15 + i * .3, 1.38 + (i % 2) * .3, .02, .21, .29, paper)
+
+# Щитовая: трансформатор, кабельные лотки, щитки, огнетушитель.
+box(3.4, -12.6, 0, 1.6, 1.1, 1.5, (.30, .36, .30), True)
+for i in range(7):
+    box(2.7 + i * .233, -12.0, .2, .05, .1, 1.1, steel)
+for i in range(3):
+    barrel(2.9 + i * .5, -12.6, 1.5, .07, .32, cream)
+sign("ОПАСНО   /   380 В", 3.4, -12.04, 1.32, .1, 180, (.93, .55, .2))
+box(-1.5, -3.25, 3.35, 12.5, .5, .06, steel)                          # кабельный лоток
+for k in range(4):
+    barrel(-7.7, -3.38 + k * .09, 3.44, .035, 12.4, (.08, .09, .09), "x")
+box(4.74, -5.0, .95, .16, 1.7, 1.15, (.25, .33, .32))                 # щиток на стене
+for i in range(5):
+    for k, col in enumerate((mint, yellow, red)):
+        box(4.65, -5.6 + i * .3, 1.55 + k * .14, .03, .05, .05, col, glow=True)
+barrel(-7.62, -2.7, 0, .1, .56, red)                                  # огнетушитель
+barrel(-7.62, -2.7, .56, .04, .1, black)
+blockers.append([-7.8, -7.42, -2.9, -2.5])
+box(-3.05, -10.95, .004, 5.3, 1.0, .012, (.05, .06, .06))             # диэлектрический коврик
+
+# Склад: поддоны, бочки, тележка.
+def pallet(x, y, crates):
+    box(x, y, 0, 1.2, 1.0, .14, (.42, .31, .19), True, surface=4)
+    for i in range(crates):
+        size = prng.uniform(.42, .55)
+        box(x + prng.uniform(-.28, .28), y + prng.uniform(-.2, .2), .14 + i * .5, size, size, .5,
+            prng.choice([(.56, .44, .29), (.63, .53, .37), (.43, .51, .46)]), surface=4)
+
+
+pallet(10.2, 3.5, 3)
+pallet(10.4, 18.0, 2)
+pallet(8.9, 18.1, 1)
+for x, y in ((-4.2, 18.2), (-3.55, 18.4), (-3.9, 17.55)):
+    barrel(x, y, 0, .3, .9, prng.choice([(.18, .3, .42), (.5, .2, .12)]), n=14)
+    barrel(x, y, .9, .27, .02, black, n=14)
+    blockers.append([x - .3, x + .3, y - .3, y + .3])
+box(6.5, 11.6, .1, .55, 1.15, .06, (.75, .55, .12))                   # гидравлическая тележка
+barrel(6.5, 12.2, .1, .1, 1.0, black)
+blockers.append([6.2, 6.8, 11.0, 12.3])
+
+# Коридор: пожарный шкаф, скамья, урна.
+box(-6.0, 1.86, .9, .7, .14, .8, red)
+sign("01", -6.0, 1.78, 1.18, .12, 0, paper)
+box(13.0, -1.74, .42, 1.6, .4, .06, steel, True)
+for a in (-.7, .7):
+    box(13.0 + a, -1.74, 0, .06, .34, .42, black)
+barrel(-9.0, -1.72, 0, .17, .55, steel)
+blockers.append([-9.2, -8.8, -1.92, -1.52])
+
 # Save one GLB with a repeating original surface grain.
 img=Image.new("RGB",(128,128))
 pix=img.load()
@@ -353,7 +487,24 @@ g=dict(asset=dict(version="2.0",generator="Last Shift / Site 17"),scene=0,scenes
 js=json.dumps(g,separators=(",",":")).encode()
 js+=b" "*(-len(js)%4)
 (OUT/"site17.glb").write_bytes(struct.pack("<4sII",b"glTF",2,len(js)+len(data)+28)+struct.pack("<I4s",len(js),b"JSON")+js+struct.pack("<I4s",len(data),b"BIN\0")+data)
-(OUT/"set.json").write_text(json.dumps(dict(blockers=blockers,labels=labels),ensure_ascii=False),"utf-8")
+def zone_of(x, y):
+    if -22 < x < 23 and -2 <= y <= 2:
+        return "C"
+    for key, _, xa, xb, ya, yb, _, _ in layout["rooms"]:
+        if xa < x < xb and ya <= y <= yb:
+            return key
+    return "C"
+
+
+lamp_table = [[x, y, z, *tint, zone_of(x, y), True] for x, y, z, tint in lights]
+lamp_table += [[x, y, z, *tint, zone_of(x, y), False] for x, y, z, tint in task_lights]
+unique_blockers = []
+for item in blockers:
+    rounded = [round(v, 4) for v in item]
+    if rounded not in unique_blockers:
+        unique_blockers.append(rounded)
+(OUT/"set.json").write_text(json.dumps(dict(blockers=unique_blockers, labels=labels, lamps=lamp_table,
+                                            emergency=emergency), ensure_ascii=False), "utf-8")
 print("Built",len(positions)//3,"triangles")
 from shadow_bake import bake
 bake(OUT,lights+task_lights,shadow_boxes,layout["rooms"])

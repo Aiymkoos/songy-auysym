@@ -1,139 +1,303 @@
-"""Exercise the real interaction handlers and find a collision-safe walking route to every objective."""
+"""Автоматическое прохождение игры без окна (python main.py --verify qa).
+
+Скрипт вызывает настоящие обработчики игры (осмотр, документы, камеры,
+головоломки, неверные ответы, погони, шкаф, засов) и для каждой цели
+ищет проходимый путь по карте коллизий. Проходятся все три финала;
+после каждого шага проверяется, что сохранение читается обратно.
+В папку пишутся скриншоты и verification.json.
+"""
 import json
 import math
 from collections import deque
 from pathlib import Path
-from night import NIGHT, SITE, Record, ending, walkable, zone
-from world import filename
-from panda3d.core import Filename
 
-def verify(a,destination):
-    out=Path(destination).resolve()
-    out.mkdir(parents=True,exist_ok=True)
-    def snap(name):
-        for _ in range(5):
-            a.site.update(a,.03)
+from panda3d.core import Filename, Vec3
+
+import i18n
+from night import NIGHT, SITE, START_POS, Record, ending, walkable, zone
+
+FAVOURITE = {
+    "last": {"bird", "original", "blank", "testimony"},
+    "normal": {"blank", "report", "sealed"},
+    "breach": {"transfer", "witness", "named"},
+}
+
+
+def verify(a, destination):
+    out = Path(destination).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    shots = []
+
+    def snap(name, frames=5, dt=.03):
+        for _ in range(frames):
+            a.events.update(dt, False)
+            a.audio.update(dt, {}, 1.0)
+            a.site.update(a, dt)
+            if a.mode == "walk":
+                a.update_hud()
             a.graphicsEngine.renderFrame()
-        assert a.win.saveScreenshot(Filename.fromOsSpecific(str(out/(name+".png"))))
+        assert a.win.saveScreenshot(Filename.fromOsSpecific(str(out / (name + ".png"))))
+        shots.append(name)
+
+    def look_from(x, y, heading, pitch=0):
+        a.x, a.y, a.heading, a.pitch = x, y, heading, pitch
+        a.repose()
+
     snap("01-menu")
-    grid={(i,j) for i in range(-44,47) for j in range(-28,41) if walkable(i/2,j/2)}
-    routed=0
+    grid = {(i, j) for i in range(-44, 47) for j in range(-28, 41) if walkable(i / 2, j / 2)}
+    routed = 0
+
     def approach(key):
+        """Поиск в ширину по сетке 0.5 м до точки, откуда цель в фокусе."""
         nonlocal routed
-        _,x,y,z,room=SITE["stations"][key]
-        start=min(grid,key=lambda p:math.hypot(p[0]/2-a.x,p[1]/2-a.y))
-        queue=deque([start]);seen={start}
+        _, x, y, z, room = SITE["stations"][key]
+        start = min(grid, key=lambda p: math.hypot(p[0] / 2 - a.x, p[1] / 2 - a.y))
+        queue = deque([start])
+        seen = {start}
         while queue:
-            i,j=queue.popleft();px,py=i/2,j/2
-            if zone(px,py)==room and .55<math.hypot(x-px,y-py)<2.55:
-                a.x,a.y=px,py;a.repose()
-                a.camera.lookAt(x,y,z)
-                a.heading,a.pitch=a.camera.getH(),a.camera.getP()
-                if a.focus_station()==key:
-                    routed+=1;return
-            for nb in ((i+1,j),(i-1,j),(i,j+1),(i,j-1)):
-                if nb in grid and nb not in seen and walkable((i+nb[0])/4,(j+nb[1])/4):
-                    queue.append(nb);seen.add(nb)
-        raise AssertionError("Unreachable "+key)
-    for route in ("last","normal","breach"):
+            i, j = queue.popleft()
+            px, py = i / 2, j / 2
+            if zone(px, py) == room and .55 < math.hypot(x - px, y - py) < 2.55:
+                a.x, a.y = px, py
+                a.repose()
+                a.camera.lookAt(x, y, z)
+                a.heading, a.pitch = a.camera.getH(), a.camera.getP()
+                if a.focus_station() == key:
+                    routed += 1
+                    return
+            for nb in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if nb in grid and nb not in seen and walkable((i + nb[0]) / 4, (j + nb[1]) / 4):
+                    queue.append(nb)
+                    seen.add(nb)
+        raise AssertionError("Unreachable " + key)
+
+    def run_hunt(limit=4000, dt=.05):
+        for _ in range(limit):
+            if a.mode not in ("walk", "hide"):
+                return
+            a.hunt.update(dt)
+            a.site.update(a, dt)
+        raise AssertionError("hunt did not finish in mode " + a.mode)
+
+    for route in ("last", "normal", "breach"):
         a.new()
-        a.pause();a.escape();assert a.mode=="walk"
+        assert a.mode == "walk" and zone(a.x, a.y) == "C"
+        a.pause()
+        a.escape()
+        assert a.mode == "walk"
         a.toggle_map()
-        if route=="last":snap("02-plan")
+        if route == "last":
+            snap("02-plan")
         a.toggle_map()
         while not a.record.finished:
-            r=a.record;idx=r.index;step=r.step;case=r.case
-            if a.mode=="dialog":a.ui.quick()
+            r = a.record
+            idx = r.index
+            step = r.step
+            case = r.case
+            choice = 0
+            if a.mode == "dialog" and a.ui.quick:
+                a.ui.quick()
             if case:
-                for st in list(r.tasks()):
-                    if st=="log":break
-                    approach(st);a.use();a.use()
-                approach("log");a.use();a.number((case["correct"]+1)%3)
-                a.number(3);a.number(0);assert case["items"][0][2]==a.ui.body.getText()
-                a.use();a.number(3);a.number(case["correct"]);a.use()
-                if step["st"]!="log":
-                    assert a.mode=="walk" and r.index==idx
-                    approach(step["st"]);a.use()
+                for station in list(r.tasks()):
+                    if station == "log":
+                        break
+                    approach(station)
+                    a.use()
+                    a.use()
+                approach("log")
+                a.use()
+                a.number((case["correct"] + 1) % 3)            # неверный вывод
+                a.number(3)
+                a.number(0)
+                assert case["items"][0][2] == a.ui.body.getText()
+                a.use()
+                a.number(3)
+                a.number(case["correct"])
+                a.use()
+                if step["st"] != "log":
+                    assert a.mode == "walk" and r.index == idx
+                    approach(step["st"])
+                    a.use()
             else:
-                key=r.tasks()[0];approach(key)
-                if route=="last" and idx==1:
-                    a.x,a.y,a.heading,a.pitch=Record().pos;a.repose();a.update_hud();snap("03-office")
-                    approach(key)
-                if route=="last" and idx==23:
-                    a.hunt_clock=6;a.hunter_at=[a.x,a.y];a.hunt(.01);assert a.mode=="caught";a.retry()
-                    approach(key)
-                if route=="normal" and idx==23:
-                    a.x,a.y,a.heading,a.pitch=19,2.42,180,0
-                    a.hold("w",True)
-                    for _ in range(8):
-                        a.motion(.05)
-                        if a.mode=="walk":a.hunt(.05)
-                        if a.mode!="walk":break
-                    a.hold("w",False)
-                    assert a.mode=="dialog" and zone(a.x,a.y)=="C"
-                else:a.use()
+                key = r.tasks()[0]
+                if route == "last" and idx == 1:
+                    look_from(*START_POS)
+                    a.update_hud()
+                    snap("03-arrival")
+                    look_from(-12.1, 4.15, 26., .5)
+                    snap("03-office")
+                if route == "last" and idx == 10:
+                    look_from(-12.0, 0.0, -90.0, 2.0)
+                    a.site.phantom.appear(Vec3(-1.0, 0, 0), None, "seconds", 6)
+                    snap("08-phantom", frames=8)
+                    a.site.phantom.vanish(quietly=True)
+                if route == "last" and idx == 18:
+                    look_from(-6.0, -.6, -90.0, 4.0)
+                    snap("09-emergency", frames=70)
+                approach(key)
+                if "hide" in step:
+                    assert a.hunt.active and a.hunt.kind == "basement"
+                    if route == "last":
+                        # Пойман: фигура рядом с игроком, затем повтор с контрольной точки.
+                        a.hunt.clock = 10
+                        a.hunt.pos = [a.x + .3, a.y]
+                        a.hunt.update(.01)
+                        assert a.mode == "caught"
+                        a.retry()
+                        assert a.mode == "walk" and a.hunt.active
+                        approach(key)
+                    if route == "normal":
+                        # Убежать вверх по пандусу.
+                        look_from(19, 2.45, 180, 0)
+                        a.hold("w", True)
+                        for _ in range(40):
+                            a.motion(.05)
+                            if a.mode == "walk":
+                                a.hunt.update(.05)
+                            if a.mode != "walk":
+                                break
+                        a.hold("w", False)
+                        assert a.mode == "survive" and zone(a.x, a.y) == "C", a.mode
+                    else:
+                        a.use()
+                        assert a.mode == "hide"
+                        for _ in range(4000):
+                            a.hunt.update(.05)
+                            if a.hunt.hide_phase == "wait" and route == "last" and "10-locker" not in shots:
+                                snap("10-locker", frames=3)
+                            if a.mode != "hide":
+                                break
+                        assert a.mode == "survive", a.mode
+                elif "escape" in step:
+                    a.hunt.check_start()
+                    assert a.hunt.active and a.hunt.kind == "escape"
+                    if route == "breach":
+                        a.hunt.clock = 50
+                        a.hunt.pos = [a.x + .3, a.y]
+                        a.hunt.update(.01)
+                        assert a.mode == "caught"
+                        a.retry()
+                        assert a.mode == "walk" and zone(a.x, a.y) == "G" and not a.hunt.active
+                        approach(key)
+                        a.hunt.check_start()
+                        assert a.hunt.active
+                    if route == "last":
+                        a.hunt.update(2.5)
+                        heading = a.heading
+                        look_from(a.x, a.y, -90.0, 1.0)
+                        snap("11-escape", frames=40, dt=.1)
+                        look_from(a.x, a.y, heading, a.pitch)
+                    a.use()
+                    assert a.hunt.unbolting
+                    start = (route, (a.x, a.y), list(a.hunt.pos), a.hunt.clock)
+                    run_hunt()
+                    assert a.mode == "dialog", (a.mode, start, list(a.hunt.pos), (a.x, a.y))
+                else:
+                    a.use()
                 if step["st"].startswith("feed"):
                     a.select_feed(int(step["st"][-1]))
-                    if route=="last" and idx==8:
-                        snap("04-feed");a.still();a.compare_feed()
+                    if route == "last" and idx == 8:
+                        snap("04-feed")
+                        a.still()
+                        a.compare_feed()
                         assert a.reference_view and a.frozen
-                        assert a.video.getTexture()==a.site.reference[a.channel]
-                        snap("04-reference");a.inspect_feed()
-                        assert a.mode=="cctv" and not a.reference_view and a.record.index==idx
-                        a.scan_x,a.scan_z=-1.59,.61;a.use()
+                        assert a.video.getTexture() == a.site.reference[a.channel]
+                        snap("04-reference")
+                        a.inspect_feed()
+                        assert a.mode == "cctv" and not a.reference_view and a.record.index == idx
+                        a.use()                                     # прицел в углу — промах
                         assert a.feed_notice and a.frozen
                         a.still()
-                    if step.get("ghost")==a.channel:
-                        a.scan_x,a.scan_z=a.figure_on_screen()
+                    if step.get("ghost") == a.channel:
+                        a.scan_x, a.scan_z = a.figure_on_screen()[:2]
+                    if route == "last" and step.get("double"):
+                        snap("12-double", frames=6)
                     a.use()
             if step.get("rules"):
                 a.use()
-                if route=="last":snap("05-rules")
-                a.use();a.use()
+                if route == "last":
+                    snap("05-rules")
+                a.use()
+                a.use()
             elif "puzzle" in step:
-                a.number(step["buttons"].index(step["puzzle"][1]))
-                for k in step["puzzle"]:a.number(step["buttons"].index(k))
+                a.number(step["buttons"].index(step["puzzle"][1]))      # ошибка → сброс
+                for word in step["puzzle"]:
+                    a.number(step["buttons"].index(word))
             elif step.get("reel"):
-                assert a.mode=="reel" and a.reel_playing
-                a.reel_head=.5;a.use();assert r.index==idx and not a.reel_playing
-                a.reel_head=a.reel["duration"];a.use();assert r.index==idx
-                a.seek_reel(sum(a.reel["cut"])/2);a.reel_tick(0)
-                if route=="last":snap("07-reel")
+                assert a.mode == "reel" and a.reel_playing
+                a.reel_head = .5
+                a.use()
+                assert r.index == idx and not a.reel_playing
+                a.reel_head = a.reel["duration"]
+                a.use()
+                assert r.index == idx
+                a.seek_reel(sum(a.reel["cut"]) / 2)
+                a.reel_tick(0)
+                if route == "last":
+                    snap("07-reel")
                 a.use()
             elif step["opts"]:
-                flags=step.get("flags",[])
-                fav={"last":{"bird","original","blank","testimony"},"normal":{"blank","report","sealed"},"breach":{"transfer","witness","named"}}[route]
-                choice=step.get("correct",next((i for i,f in enumerate(flags) if f in fav),0))
+                flags = step.get("flags", [])
+                choice = step.get("correct", next((i for i, f in enumerate(flags) if f in FAVOURITE[route]), 0))
                 a.number(choice)
-            else:a.use()
-            assert r.finished or r.index==idx+1,(route,idx,a.mode)
-            recovered=Record.load(a.slot)
-            assert recovered and recovered.notes==r.notes and recovered.index==r.index
-            if "replies" in step:assert step["replies"][choice] in r.notes[-1][1]
-            if idx==23 and route=="normal":assert "пандуса" in r.notes[-1][1]
-            for key,msg in step.get("variants",{}).items():
-                if key in r.flags:assert msg in r.notes[-1][1]
-        assert ending(r.flags)==route,(route,r.flags)
-        if route=="last":snap("06-ending")
+            else:
+                a.use()
+            assert r.finished or r.index == idx + 1, (route, idx, a.mode)
+            recovered = Record.load(a.slot)
+            assert recovered and recovered.notes == r.notes and recovered.index == r.index
+            if "replies" in step:
+                assert step["replies"][choice] in r.notes[-1][1]
+            if idx == 23 and route == "normal":
+                assert "пандуса" in r.notes[-1][1]
+            for key, message in step.get("variants", {}).items():
+                if key in r.flags:
+                    assert message in r.notes[-1][1]
+        assert ending(r.flags) == route, (route, r.flags)
+        if route == "last":
+            snap("06-ending")
         a.menu()
-    result=json.dumps({"endings":3,"casesPerRoute":6,"stepsPerRoute":len(NIGHT),"reachableInteractions":routed},indent=2)
-    (out/"verification.json").write_text(result,"utf-8")
+
+    # Казахский язык: меню и документ на казахском, сюжет подменился переводом.
+    russian_title = NIGHT[0]["title"]
+    a.toggle_language()
+    assert i18n.current == "kk" and NIGHT[0]["title"] != russian_title
+    snap("13-kk-menu")
+    a.new()
+    a.rules_page(0, a.walk)
+    snap("14-kk-rules")
+    a.menu()
+    a.toggle_language()
+    assert i18n.current == "ru" and NIGHT[0]["title"] == russian_title
+
+    result = json.dumps({"endings": 3, "casesPerRoute": 6, "stepsPerRoute": len(NIGHT),
+                         "reachableInteractions": routed, "languages": ["ru", "kk"],
+                         "scriptedEvents": len(a.events.events), "screenshots": shots}, indent=2)
+    (out / "verification.json").write_text(result, "utf-8")
     print(result)
 
-def window_smoke(a,out):
-    """Smoke test the release's normal renderer, audio device and walking task."""
-    out.mkdir(parents=True,exist_ok=True)
-    counters={"frames":0}
+
+def window_smoke(a, out):
+    """Проверка настоящего окна: рендер, звуковое устройство, ходьба."""
+    out.mkdir(parents=True, exist_ok=True)
+    counters = {"frames": 0}
+
     def sample(task):
-        counters["frames"]+=1
-        n=counters["frames"]
-        if n==10:
-            a.new();counters["initial_y"]=a.y;a.keys["w"]=True;a.sound("bell",.12)
-        if n==70:
-            audio=a.sfxManagerList[0]
-            result={"frames":n,"moved":a.y>counters["initial_y"]+.05,"audio":str(audio),"voiceSeconds":a.sfx["voice-1"].length(),"reelSeconds":a.sfx["original-reel"].length(),"renderer":a.win.getGsg().getDriverRenderer()}
-            (out/"window.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),"utf-8")
+        counters["frames"] += 1
+        n = counters["frames"]
+        if n == 10:
+            a.new()
+            counters["initial_x"] = a.x
+            a.keys["w"] = True
+            a.audio.play("bell", .12)
+        if n == 70:
+            audio = a.sfxManagerList[0]
+            result = {"frames": n, "moved": abs(a.x - counters["initial_x"]) > .05, "audio": str(audio),
+                      "voiceSeconds": a.audio.sfx["voice-1"].length(),
+                      "reelSeconds": a.audio.sfx["original-reel"].length(),
+                      "renderer": a.win.getGsg().getDriverRenderer(),
+                      "glsl": [a.win.getGsg().getDriverShaderVersionMajor(), a.win.getGsg().getDriverShaderVersionMinor()],
+                      "shaders": a.site.shader_ok}
+            (out / "window.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), "utf-8")
             a.userExit()
         return task.cont
-    a.taskMgr.add(sample,"window smoke",sort=42)
-
+    a.taskMgr.add(sample, "window smoke", sort=42)

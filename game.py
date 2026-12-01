@@ -1,0 +1,539 @@
+"""Главный класс игры «Соңғы ауысым».
+
+LastShift объединяет части игры:
+    world.Site        — сцена, свет, камеры, фигура;
+    player.Player     — движение от первого лица;
+    audio.Audio       — звук и субтитры;
+    events.ScriptedEvents — запланированные страшные события;
+    threat.Hunt       — эпизоды «спрятаться / убежать»;
+    interface.Display — интерфейс;
+    StoryFlow, Console (примеси) — сюжет, пульт CCTV и магнитофон.
+
+Состояние экрана хранится в self.mode:
+    menu, walk, dialog, confirm, notes, entry, map, pause, settings,
+    cctv, reel, hide, survive, caught, ending.
+"""
+import math
+import os
+import random
+from pathlib import Path
+
+from direct.showbase.ShowBase import ShowBase
+from panda3d.core import ClockObject, ModifierButtons, TextNode, Vec3, WindowProperties
+
+import i18n
+from audio import Audio
+from console import Console
+from events import ScriptedEvents
+from i18n import tr
+from interface import Display
+from night import SITE, Record, read, zone
+from player import Player
+from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
+from story_flow import StoryFlow
+from threat import Hunt
+from world import Site, filename
+
+FONTS = {
+    "regular": ("segoeui.ttf", "arial.ttf", "tahoma.ttf"),
+    "bold": ("segoeuib.ttf", "arialbd.ttf", "tahomabd.ttf"),
+    "mono": ("consola.ttf", "cour.ttf", "lucon.ttf"),
+    "hand": ("segoepr.ttf", "segoesc.ttf", "segoeui.ttf"),
+}
+MOVE_KEYS = ("w", "a", "s", "d", "arrow_left", "arrow_right", "arrow_up", "arrow_down")
+FOCUS_DISTANCE = 3.25
+
+
+def profile_folder():
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SongyAuysym"
+
+
+class LastShift(StoryFlow, Console, ShowBase):
+    def __init__(self, profile=None, language=None):
+        ShowBase.__init__(self)
+        self.disableMouse()
+        self.setBackgroundColor(.012, .018, .02, 1)
+        self.camLens.setNearFar(.06, 95)
+        self.profile = profile or profile_folder()
+        self.settings = Settings.load(self.profile / "settings.json")
+        if language:
+            self.settings.language = language
+        self.settings.language = i18n.set_language(self.settings.language)
+        self.camLens.setFov(self.settings.fov)
+        self.load_fonts()
+        self.slot = self.profile / "post17.json"
+        self.record = Record()
+        self.saved = Record.load(self.slot)
+        self.x, self.y, self.heading, self.pitch = self.record.pos
+        # Состояние экранов и эффектов.
+        self.mode = "menu"
+        self.elapsed = 0.0
+        self.walk_time = 0.0
+        self.next_noise = 36.0
+        self.torch = True
+        self.torch_level = 1.0
+        self.fear = 0.0
+        self.channel = 1
+        self.frozen = False
+        self.reference_view = False
+        self.feed_notice = ""
+        self.scan_x, self.scan_z = -1.45, .55
+        self.video = None
+        self.reel = read("assets/reel.json")
+        self.reel_head = 0.0
+        self.reel_playing = False
+        self.keys = {}
+        self.target = None
+        self.sequence = []
+        self.toast, self.toast_until = "", 0.0
+        self.caption, self.caption_until = "", 0.0
+        self.save_warned = False
+        self.settings_back = None
+        self.rng = random.Random(23)
+        # Подсистемы.
+        self.audio = Audio(self)
+        self.audio.master = self.settings.volume
+        self.site = Site(self)
+        self.player = Player(self)
+        self.hunt = Hunt(self)
+        self.events = ScriptedEvents(self)
+        self.ui = Display(self)
+        self.audio.loop("rain", .3, (-21.7, 0, 1.6))
+        self.exitFunc = self.on_exit
+        self.bind()
+        self.apply_screen()
+        self.menu()
+        self.taskMgr.add(self.tick, "site-shift")
+
+    # --- запуск -------------------------------------------------------------------
+    def load_fonts(self):
+        """Шрифты Windows; если какого-то нет — запасной, а не падение игры."""
+        folder = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+
+        def face(names):
+            for name in names:
+                path = folder / name
+                if path.exists():
+                    try:
+                        font = self.loader.loadFont(filename(path))
+                    except OSError:
+                        continue
+                    if font and font.isValid():
+                        font.setPixelsPerUnit(64)
+                        return font
+            return TextNode.getDefaultFont()
+        self.font = face(FONTS["regular"])
+        self.font_b = face(FONTS["bold"])
+        self.font_m = face(FONTS["mono"])
+        self.font_hand = face(FONTS["hand"])
+
+    def bind(self):
+        # Shift — обычная клавиша бега. Без этого Panda3D считает его
+        # модификатором и вместо "w" присылает "shift-w" — игрок не может бежать.
+        if self.buttonThrowers:
+            for thrower in self.buttonThrowers:
+                thrower.node().setModifierButtons(ModifierButtons())
+        if self.mouseWatcherNode:
+            self.mouseWatcherNode.setModifierButtons(ModifierButtons())
+        for key in MOVE_KEYS:
+            self.accept(key, self.hold, [key, True])
+            self.accept(key + "-up", self.hold, [key, False])
+        for key in ("shift", "lshift", "rshift"):
+            self.accept(key, self.hold, ["shift", True])
+            self.accept(key + "-up", self.hold, ["shift", False])
+        self.accept("e", self.use)
+        self.accept("escape", self.escape)
+        self.accept("f", self.flash)
+        self.accept("m", self.toggle_map)
+        self.accept("j", self.toggle_notes)
+        self.accept("space", self.still)
+        self.accept("r", self.compare_feed)
+        self.accept("mouse1", self.mark_mouse)
+        self.accept("enter", self.enter)
+        for i in range(1, 10):
+            self.accept(str(i), self.number, [i - 1])
+        self.accept("window-event", self.window_event)
+
+    def window_event(self, win):
+        ShowBase.windowEvent(self, win)
+        if hasattr(self, "ui"):
+            self.ui.resize()
+            props = win.getProperties() if hasattr(win, "getProperties") else None
+            if self.mode == "walk" and props and not props.getForeground():
+                self.pause()
+
+    def apply_screen(self):
+        if not hasattr(self.win, "requestProperties"):
+            return
+        props = WindowProperties()
+        props.setFullscreen(self.settings.fullscreen)
+        if self.settings.fullscreen and self.pipe:
+            props.setSize(self.pipe.getDisplayWidth(), self.pipe.getDisplayHeight())
+        elif not self.settings.fullscreen:
+            props.setSize(1280, 720)
+        self.win.requestProperties(props)
+
+    def on_exit(self):
+        """Окно закрывают крестиком — сохраняем смену, если она идёт."""
+        if self.mode not in ("menu", "ending") and not self.record.finished:
+            self.save()
+        self.settings.save(self.profile / "settings.json")
+
+    def quit(self):
+        self.userExit()
+
+    # --- ввод -----------------------------------------------------------------------
+    def hold(self, key, value):
+        self.keys[key] = value
+
+    def number(self, i):
+        if self.mode == "cctv" and i < 4:
+            self.select_feed(i)
+        elif i < len(self.ui.buttons):
+            self.ui.buttons[i]()
+
+    def enter(self):
+        if self.mode == "walk":
+            self.use()
+        elif self.mode == "reel":
+            self.splice()
+        elif self.ui.quick:
+            self.ui.quick()
+        elif self.mode == "menu" and self.ui.buttons:
+            self.ui.buttons[0]()
+
+    def use(self):
+        if self.mode == "cctv":
+            self.inspect_feed()
+            return
+        if self.mode == "reel":
+            self.splice()
+            return
+        if self.mode == "hide":
+            self.hunt.leave_locker()
+            return
+        if self.mode != "walk":
+            if self.ui.quick:
+                self.ui.quick()
+            return
+        key = self.focus_station()
+        if key:
+            self.interact(key)
+
+    def flash(self):
+        if self.mode == "walk":
+            self.torch = not self.torch
+            self.audio.play("contact", .35)
+
+    def escape(self):
+        mode = self.mode
+        if mode == "walk":
+            self.pause()
+        elif mode == "settings":
+            (self.settings_back or self.pause)()
+        elif mode == "ending":
+            self.menu()
+        elif mode == "caught":
+            self.retry()
+        elif mode == "survive":
+            self.ui.quick()
+        elif mode == "hide":
+            self.hunt.leave_locker()
+        elif mode == "confirm":
+            self.menu()
+        elif mode == "menu":
+            pass
+        elif mode == "dialog" and self.record.finished:
+            self.menu()
+        else:
+            self.walk()
+
+    def toggle_map(self):
+        if self.mode == "walk" and not self.hunt.active:
+            self.page("map")
+            self.ui.map()
+        elif self.mode == "map":
+            self.walk()
+
+    def toggle_notes(self):
+        if self.mode == "walk" and not self.hunt.active:
+            self.notes()
+        elif self.mode in ("notes", "entry"):
+            self.walk()
+
+    # --- экраны ----------------------------------------------------------------------
+    def cursor(self, hide):
+        if hasattr(self.win, "requestProperties"):
+            props = WindowProperties()
+            props.setCursorHidden(hide)
+            self.win.requestProperties(props)
+            if hide:
+                self.win.movePointer(0, self.win.getXSize() // 2, self.win.getYSize() // 2)
+                self.player.ignore_mouse = 2
+
+    def page(self, mode):
+        """Переключает экран: старый интерфейс удаляется целиком."""
+        if self.mode == "reel" and mode != "reel":
+            self.audio.sfx["original-reel"].stop()
+            self.reel_playing = False
+        self.mode = mode
+        self.ui.clear()
+        self.cursor(mode == "walk")
+        for key in MOVE_KEYS:
+            self.keys[key] = False
+
+    def menu(self):
+        self.audio.stop_voice()
+        self.hunt.stop(done=False)
+        self.site.phantom.vanish(quietly=True)
+        self.page("menu")
+        self.saved = Record.load(self.slot)
+        self.ui.menu(self.saved)
+        self.camera.setPos(1.3, 3.25, 1.55)
+        self.camera.lookAt(4.8, 17, 1.9)
+
+    def ask(self, kind, title, body, options, small=False, paper=False, typewriter=False, hand=False):
+        self.page("dialog")
+        self.ui.dialog(kind, title, body, options, small, paper, typewriter, hand)
+
+    def walk(self):
+        self.page("walk")
+        self.ui.hud()
+        self.repose()
+        self.hunt.check_start()
+        self.update_hud()
+
+    def pause(self):
+        self.page("pause")
+        self.save()
+        self.ui.dialog(tr("pause_kind"), tr("pause_title"), tr("pause_body"),
+                       [(tr("resume"), self.walk), (tr("settings"), lambda: self.settings_page(self.pause)),
+                        (tr("save_quit"), self.menu)])
+
+    def settings_page(self, back=None):
+        """Настройки: каждая кнопка переключает значение по кругу."""
+        self.settings_back = back or self.settings_back or self.pause
+        s = self.settings
+
+        def change(update):
+            def run():
+                update()
+                self.apply_settings()
+                self.audio.play("contact")
+                self.settings_page()
+            return run
+
+        def language():
+            codes = i18n.available()
+            s.language = codes[(codes.index(i18n.current) + 1) % len(codes)]
+
+        def volume():
+            s.volume = next_value(VOLUME_STEPS, s.volume)
+
+        def sensitivity():
+            s.sensitivity = next_value(SENSITIVITY_STEPS, s.sensitivity)
+
+        def fov():
+            s.fov = next_value(FOV_STEPS, s.fov)
+
+        def brightness():
+            s.brightness = next_value(BRIGHTNESS_STEPS, s.brightness)
+
+        def screen():
+            s.fullscreen = not s.fullscreen
+            self.apply_screen()
+
+        def smooth():
+            s.smooth_mouse = not s.smooth_mouse
+
+        def subtitles():
+            s.subtitles = not s.subtitles
+        on_off = {True: tr("on"), False: tr("off")}
+        options = [
+            (tr("set_language", value=i18n.LANGUAGE_NAMES[i18n.current]), change(language)),
+            (tr("set_volume", value=int(s.volume * 100)), change(volume)),
+            (tr("set_sensitivity", value=f"{s.sensitivity:.2f}"), change(sensitivity)),
+            (tr("set_fov", value=s.fov), change(fov)),
+            (tr("set_brightness", value=int(s.brightness * 100)), change(brightness)),
+            (tr("set_screen", value=tr("screen_full") if s.fullscreen else tr("screen_window")), change(screen)),
+            (tr("set_smooth", value=on_off[s.smooth_mouse]), change(smooth)),
+            (tr("set_subtitles", value=on_off[s.subtitles]), change(subtitles)),
+            (tr("back"), lambda: self.settings_back()),
+        ]
+        self.page("settings")
+        self.ui.dialog(tr("settings_kind"), tr("settings_title"), tr("settings_body"), options, small=True)
+
+    def apply_settings(self):
+        s = self.settings
+        self.audio.master = s.volume
+        self.camLens.setFov(s.fov)
+        if s.language != i18n.current:
+            i18n.set_language(s.language)
+            self.site.relabel()
+        s.save(self.profile / "settings.json")
+
+    def toggle_language(self):
+        codes = i18n.available()
+        self.settings.language = codes[(codes.index(i18n.current) + 1) % len(codes)]
+        self.apply_settings()
+        self.menu()
+
+    # --- сообщения и эффекты ------------------------------------------------------------
+    def tell(self, text, seconds=4):
+        """Короткая подсказка внизу экрана."""
+        self.toast, self.toast_until = text, self.elapsed + seconds
+
+    def subtitle(self, text, seconds=4):
+        """Субтитр звука или реплики (можно отключить в настройках)."""
+        if self.settings.subtitles:
+            self.caption, self.caption_until = text, self.elapsed + seconds
+
+    def scare(self, amount):
+        self.fear = max(self.fear, min(1.0, amount))
+
+    def behind(self, distance):
+        return self.hunt.behind_player(distance)
+
+    def save(self):
+        self.record.pos = [self.x, self.y, self.heading, self.pitch]
+        if not self.record.save(self.slot) and not self.save_warned:
+            self.save_warned = True
+            self.tell(tr("save_failed"), 6)
+
+    # --- пойман / повтор -------------------------------------------------------------------
+    def caught(self, message):
+        self.page("caught")
+        self.audio.play("static")
+        self.audio.play("stinger", .8)
+        self.ui.dialog(tr("signal_lost_kind"), tr("signal_lost"), message, [(tr("retry"), self.retry)])
+
+    def retry(self):
+        """Повтор эпизода с контрольной точки."""
+        kind = self.hunt.kind
+        params = self.hunt.params
+        self.hunt.stop(done=False)
+        self.site.lights.reset()
+        if kind == "escape":
+            self.x, self.y, self.heading, self.pitch = params["retry"]
+        else:
+            self.x, self.y, self.heading, self.pitch = 20.7, 14.7, 155, 0
+        self.player.reset()
+        self.walk()
+
+    # --- фокус и HUD ------------------------------------------------------------------------
+    def repose(self):
+        self.player.pose(0.0)
+
+    def motion(self, dt):
+        """Один шаг движения (используется и автоматической проверкой)."""
+        self.player.look(dt)
+        self.player.move(dt)
+        self.player.pose(dt)
+
+    def focus_station(self):
+        """Точка осмотра, на которую смотрит игрок (в своей комнате, не дальше 3.25 м)."""
+        forward = self.camera.getQuat(self.render).getForward()
+        eye = self.camera.getPos()
+        current = zone(self.x, self.y)
+        found = []
+        for key, (title, x, y, z, room) in SITE["stations"].items():
+            if current != room:
+                continue
+            delta = Vec3(x - eye.x, y - eye.y, z - eye.z)
+            distance = delta.length()
+            if distance > FOCUS_DISTANCE or distance < .03:
+                continue
+            dot = delta.dot(forward) / distance
+            if dot > .70:
+                found.append((dot - .064 * distance, key))
+        return max(found)[1] if found else None
+
+    def update_hud(self):
+        record = self.record
+        if not self.ui.header:
+            return
+        area = zone(self.x, self.y)
+        name = next((room[1] for room in SITE["rooms"] if room[0] == area), i18n.corridor_name())
+        self.ui.header.setText(record.chapter[1] + "   /   " + name.upper())
+        case = record.case
+        if case:
+            count = len(record.stamps.get(case["id"], []))
+            action = tr("return_to_log") if count == 3 else tr("gather")
+            text = tr("case_progress", id=case["id"], action=action, count=count)
+        else:
+            text = record.step["obj"]
+        self.ui.body.setText(text)
+        self.target = self.focus_station()
+        self.ui.hint.setText("[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
+        voice = self.audio.caption() if self.settings.subtitles else ""
+        if voice:
+            line = voice
+        elif self.elapsed < self.caption_until:
+            line = self.caption
+        else:
+            line = self.toast if self.elapsed < self.toast_until else ""
+        self.ui.sub.setText(line)
+        self.ui.show_stamina(self.player.stamina, self.player.winded)
+
+    # --- главный цикл -------------------------------------------------------------------------
+    def tick(self, task):
+        raw = ClockObject.getGlobalClock().getDt()
+        dt = min(.065, raw)
+        self.elapsed += dt
+        self.fear = max(0.0, self.fear - dt * .2)
+        if self.mode == "walk":
+            self.motion(dt)
+            self.walk_time += dt
+            self.hunt.check_start()
+            self.hunt.update(dt)
+            if self.mode == "walk":
+                self.update_hud()
+            self.ambient_noise()
+        elif self.mode == "hide":
+            self.hunt.update(dt)
+            if self.ui.sub:
+                self.ui.sub.setText(self.audio.caption() or tr("hiding"))
+        elif self.mode == "reel":
+            self.reel_tick(raw)
+        elif self.mode == "cctv":
+            self.scan_tick(dt)
+        elif self.mode == "menu":
+            self.camera.setHpr(self.camera.getH() + dt * .60 * math.cos(self.elapsed * .22), self.camera.getP(), 0)
+        self.ui.reveal(dt)
+        self.events.update(dt, self.mode == "walk")
+        self.torch_level = self.torch_flicker()
+        levels, focus = self.ambient_levels()
+        self.audio.update(dt, levels, focus)
+        self.site.update(self, dt)
+        return task.cont
+
+    def torch_flicker(self):
+        """Фонарь моргает, когда рядом фигура."""
+        if not self.torch:
+            return 0.0
+        if self.site.phantom.active or (self.hunt.active and self.fear > .5):
+            return 1.0 if self.rng.random() > .22 else .12
+        return 1.0
+
+    def ambient_noise(self):
+        """Редкие посторонние звуки за спиной во второй половине ночи."""
+        if self.walk_time <= self.next_noise:
+            return
+        self.next_noise = self.walk_time + 30 + self.rng.uniform(0, 25)
+        if self.record.index > 6 and not self.hunt.active:
+            name = self.rng.choice(("knocks", "static", "creak"))
+            self.audio.play_at(name, self.behind(self.rng.uniform(4, 9)), .55)
+
+    def ambient_levels(self):
+        active = self.mode in ("walk", "cctv", "dialog", "hide", "survive", "caught", "reel")
+        basement = zone(self.x, self.y) == "T"
+        hunting = self.hunt.active
+        levels = {
+            "plant": .18 if basement else .5,
+            "drain": 0.0 if hunting and basement else (.6 if basement else .03),
+            "pursuit": .8 if hunting and self.mode == "walk" else 0.0,
+            "hum": .4 * self.site.lights.emergency,
+            "heart": min(.9, self.fear * 1.1) if self.fear > .3 else 0.0,
+            "breath": .6 if self.mode == "hide" else (.5 if self.player.winded else 0.0),
+        }
+        return levels, (1.0 if active else .12)
