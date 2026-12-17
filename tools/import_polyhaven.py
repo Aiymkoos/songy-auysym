@@ -46,7 +46,7 @@ def api(asset):
 
 def download(config):
     for asset in config["models"]:
-        files = api(asset["id"])["gltf"]["1k"]["gltf"]
+        files = api(asset["id"])["gltf"][asset.get("res", "1k")]["gltf"]
         folder = SOURCE / asset["id"]
         fetch(files["url"], folder / Path(files["url"]).name)
         for relative, item in files.get("include", {}).items():

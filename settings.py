@@ -30,7 +30,7 @@ class Settings:
     fullscreen: bool = False
     smooth_mouse: bool = False
     subtitles: bool = True
-    objective_marker: bool = True
+    objective_marker: bool = False     # без метров на экране — страшнее; включается в настройках
     revision: int = REVISION
 
     def save(self, path: Path) -> None:

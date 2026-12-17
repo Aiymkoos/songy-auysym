@@ -1,0 +1,6 @@
+Шрифты поставляются вместе с игрой, чтобы вид текста не зависел от шрифтов Windows.
+
+Noto Serif (Regular, Bold, Italic) — The Noto Project Authors, SIL Open Font License 1.1.
+Liberation Mono (Regular, Bold) — Red Hat, Inc. / Google, SIL Open Font License 1.1.
+Полный текст лицензии: https://openfontlicense.org
+Оба шрифта содержат кириллицу и все специальные буквы казахского алфавита (Ә Ғ Қ Ң Ө Ұ Ү Һ І).

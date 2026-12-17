@@ -228,3 +228,22 @@ def test_last_hour_step_and_props():
     models = {p.name for p in (ROOT / "assets/models").iterdir() if p.is_dir()}
     for prop in PROPS:
         assert prop["model"] in models, prop["model"]
+
+
+def test_closeup_steps_use_known_tasks_with_both_languages():
+    import inspect
+
+    import closeup
+    from closeup_tasks import TASKS
+    used = [step for step in NIGHT if "closeup" in step]
+    assert len(used) >= 10
+    for step in used:
+        spec = dict(step["closeup"])
+        kind = spec.pop("kind")
+        assert kind in TASKS, step["id"]
+        accepted = inspect.signature(TASKS[kind].__init__).parameters
+        assert all(name in accepted for name in spec), (step["id"], spec)
+        if kind in ("panel", "splice"):
+            assert sorted(step["buttons"]) == sorted(step["puzzle"])
+    for key, (kk, ru) in closeup.TEXT.items():
+        assert kk and ru and kk.count("{") == ru.count("{"), key

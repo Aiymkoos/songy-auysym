@@ -20,6 +20,7 @@ from panda3d.core import Point3, Vec3
 
 from i18n import tr
 from night import floor_z
+from squeeze import sq
 from world import FEED_MASKS, PLAYER_MASK
 
 ROUTE = ["T", "W", "E", "C1", "C2", "door"]
@@ -31,6 +32,7 @@ SPOTS = {               # x, y, канал камеры (None — камеры �
     "C2": (-8.0, -0.2, None),
     "door": (-15.0, 1.25, None),
 }
+SPOTS = {k: (*sq(v[0], v[1]), v[2]) for k, v in SPOTS.items()}
 GUARD_DOOR = (-15.0, 2.0)
 
 
@@ -209,6 +211,7 @@ class LastHour:
     def retry(self):
         """Повтор часа с начала (после провала)."""
         self.stop()
-        self.app.x, self.app.y, self.app.heading, self.app.pitch = -15.5, 9.6, 0.0, -5.0
+        self.app.x, self.app.y = sq(-15.5, 9.6)
+        self.app.heading, self.app.pitch = 0.0, -5.0
         self.app.walk()
         self.start()

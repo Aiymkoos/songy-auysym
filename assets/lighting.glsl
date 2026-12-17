@@ -113,6 +113,6 @@ vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float la
 vec3 site_darkness(vec3 color, vec3 P, vec3 eye){
     vec3 over = max(color - .72, 0.);
     color = min(color, .72) + .28 * (1. - exp(-over / .28));
-    float haze = 1. - exp(-.046 * length(P - eye));
+    float haze = 1. - exp(-.068 * length(P - eye));
     return mix(color, vec3(.006, .009, .011), haze);
 }

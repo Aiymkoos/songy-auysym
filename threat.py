@@ -17,12 +17,13 @@ from panda3d.core import Point3, Vec3
 
 from i18n import tr
 from night import SITE, floor_z, walkable, zone
+from squeeze import sq
 
 LOCKER_EYE = (21.85, 10.40, -1.1)     # глаза у прорезей дверцы шкафа
 LOCKER_FRONT = (21.35, 8.95)          # где фигура останавливается перед дверцей
 # Маршруты фигуры в подвале: в обход стола с регистратором.
-TO_LOCKER = [(18.6, 14.6), (19.6, 10.6), LOCKER_FRONT]
-FROM_LOCKER = [(20.2, 12.4), (18.6, 14.6), (18.8, 19.2)]
+TO_LOCKER = [sq(18.6, 14.6), sq(19.6, 10.6), LOCKER_FRONT]
+FROM_LOCKER = [sq(20.2, 12.4), sq(18.6, 14.6), sq(18.8, 19.2)]
 CATCH_DISTANCE = .62
 
 

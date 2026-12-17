@@ -23,11 +23,12 @@ from panda3d.core import ClockObject, ModifierButtons, TextNode, Vec3, WindowPro
 
 import i18n
 from audio import Audio
+from closeup import Closeup
 from console import Console
 from events import ScriptedEvents
 from i18n import tr
 from interface import Display
-from night import SITE, Record, read, zone
+from night import ROOT, SITE, Record, read, zone
 from player import Player
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
 from story_flow import StoryFlow
@@ -35,11 +36,12 @@ from threat import Hunt
 from watch import LastHour
 from world import Site, filename
 
-FONTS = {
-    "regular": ("segoeui.ttf", "arial.ttf", "tahoma.ttf"),
-    "bold": ("segoeuib.ttf", "arialbd.ttf", "tahomabd.ttf"),
-    "mono": ("consola.ttf", "cour.ttf", "lucon.ttf"),
-    "hand": ("segoepr.ttf", "segoesc.ttf", "segoeui.ttf"),
+FONTS = {      # сначала шрифты из assets/fonts (кириллица + казахские буквы), затем запасные из Windows
+    "regular": ("@NotoSerif-Regular.ttf", "georgia.ttf", "segoeui.ttf", "arial.ttf"),
+    "bold": ("@NotoSerif-Bold.ttf", "georgiab.ttf", "segoeuib.ttf", "arialbd.ttf"),
+    "mono": ("@LiberationMono-Regular.ttf", "consola.ttf", "cour.ttf"),
+    "mono_bold": ("@LiberationMono-Bold.ttf", "consolab.ttf", "courbd.ttf"),
+    "hand": ("@NotoSerif-Italic.ttf", "georgiai.ttf", "segoeui.ttf"),
 }
 MOVE_KEYS = ("w", "a", "s", "d", "arrow_left", "arrow_right", "arrow_up", "arrow_down")
 FOCUS_DISTANCE = 3.25
@@ -96,6 +98,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.audio = Audio(self)
         self.audio.master = self.settings.volume * AUDIO_MIX
         self.site = Site(self)
+        self.closeup = Closeup(self)
         self.player = Player(self)
         self.hunt = Hunt(self)
         self.watch = LastHour(self)
@@ -113,11 +116,12 @@ class LastShift(StoryFlow, Console, ShowBase):
     # --- запуск -------------------------------------------------------------------
     def load_fonts(self):
         """Шрифты Windows; если какого-то нет — запасной, а не падение игры."""
-        folder = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+        system = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+        bundled = ROOT / "assets" / "fonts"
 
         def face(names):
             for name in names:
-                path = folder / name
+                path = bundled / name[1:] if name.startswith("@") else system / name
                 if path.exists():
                     try:
                         font = self.loader.loadFont(filename(path))
@@ -130,6 +134,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.font = face(FONTS["regular"])
         self.font_b = face(FONTS["bold"])
         self.font_m = face(FONTS["mono"])
+        self.font_mb = face(FONTS["mono_bold"])
         self.font_hand = face(FONTS["hand"])
 
     def bind(self):
@@ -213,6 +218,8 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.ui.buttons[0]()
 
     def use(self):
+        if self.mode == "closeup":
+            return
         if self.mode == "cctv":
             self.inspect_feed()
             return
@@ -257,6 +264,8 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.ui.quick()
         elif mode == "hide":
             self.hunt.leave_locker()
+        elif mode == "closeup":
+            self.closeup.abort()
         elif mode == "confirm":
             self.menu()
         elif mode == "menu":
@@ -296,6 +305,8 @@ class LastShift(StoryFlow, Console, ShowBase):
         if self.mode == "reel" and mode != "reel":
             self.audio.sfx["original-reel"].stop()
             self.reel_playing = False
+        if self.mode == "closeup" and mode != "closeup":
+            self.closeup.teardown()
         self.mode = mode
         self.ui.clear()
         self.cursor(mode == "walk")
@@ -311,8 +322,16 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.page("menu")
         self.saved = Record.load(self.slot)
         self.ui.menu(self.saved)
-        self.camera.setPos(1.3, 3.25, 1.55)
-        self.camera.lookAt(4.8, 17, 1.9)
+        self.menu_scene(0)
+
+    def menu_scene(self, dt):
+        """Главный экран: камера в начале коридора, в конце его стоит «Ауысымшы»."""
+        t = self.elapsed
+        self.camera.setPos(-20.4 + .3 * math.sin(t * .11), .55 + .12 * math.sin(t * .17), 1.4 + .015 * math.sin(t * .9))
+        self.camera.lookAt(10, -.3 + .1 * math.sin(t * .13), 1.12)
+        if dt and random.random() < dt * .3:
+            self.site.lights.flicker("C", .3 + random.random() * .5, .9)
+        self.ui.menu_tick(t)
 
     def ask(self, kind, title, body, options, small=False, paper=False, typewriter=False, hand=False):
         self.page("dialog")
@@ -445,7 +464,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         if kind == "escape":
             self.x, self.y, self.heading, self.pitch = params["retry"]
         else:
-            self.x, self.y, self.heading, self.pitch = 20.7, 14.7, 155, 0
+            self.x, self.y, self.heading, self.pitch = 20.7, 12.6, 155, 0   # перед столом регистратора
         self.player.reset()
         self.walk()
 
@@ -496,6 +515,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.ui.body.setText(text)
         self.ui.show_card(self.card_text, self.card_until - self.elapsed)
         self.ui.show_marker(self.marker() if self.settings.objective_marker and not self.hunt.active else None)
+        self.ui.show_keys(self.record.index < 2)
         self.target = self.focus_station()
         self.ui.hint.setText("[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
         voice = self.audio.caption() if self.settings.subtitles else ""
@@ -529,13 +549,15 @@ class LastShift(StoryFlow, Console, ShowBase):
                 self.ui.sub.setText(self.audio.caption() or tr("hiding"))
         elif self.mode == "reel":
             self.reel_tick(raw)
+        elif self.mode == "closeup":
+            self.closeup.tick(dt)
         elif self.mode == "cctv":
             self.scan_tick(dt)
             self.watch.update(dt)
             if self.watch.active and getattr(self.ui, "watch_status", None):
                 self.ui.watch_status.setText(self.watch.status())
         elif self.mode == "menu":
-            self.camera.setHpr(self.camera.getH() + dt * .60 * math.cos(self.elapsed * .22), self.camera.getP(), 0)
+            self.menu_scene(dt)
         self.ui.reveal(dt)
         self.events.update(dt, self.mode == "walk")
         self.torch_level = self.torch_flicker()

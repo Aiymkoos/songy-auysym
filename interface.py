@@ -108,32 +108,58 @@ class Display:
         self.text(s, -1.59, -.915, .036, FADE, mono=True)
 
     # --- главное меню -------------------------------------------------------------
+    def link(self, label, x, z, size, callback, hot=True, w=2.2, font=None):
+        """Пункт меню без рамки: просто строка текста, при наведении — тёплая."""
+        font = font or self.app.font
+        button = DirectButton(parent=self.layer, pos=(x, 0, z), relief="flat", pressEffect=0,
+                              frameColor=(0, 0, 0, 0), frameSize=(-.04, w, -size * .38, size * .98),
+                              text=(label, label, label, label), text_font=font, text_align=TextNode.ALeft,
+                              text_scale=size, text_pos=(0, 0), text_fg=PAPER, text1_fg=AMBER, text2_fg=AMBER,
+                              rolloverSound=None, clickSound=None, command=callback)
+        self.button_nodes.append(button)
+        if hot:
+            self.buttons.append(callback)
+        return button
+
     def menu(self, saved):
+        """Главный экран: живая камера в коридоре поста, в конце коридора кто-то стоит."""
         app = self.app
-        from world import card, filename
-        cover = card(self.layer, "window at 23:40", (-1.78, 1.78, -1, 1))
-        cover.setTexture(app.loader.loadTexture(filename(ROOT / "assets/night-window.png")))
-        cover.setShaderOff(100)
-        self.rect(-1.78, 1., 1.79, 2., (.012, .025, .027, .36))
-        self.text(tr("menu_tag"), -1.59, .762, .047, MINT, mono=True)
-        self.line(-1.59, .683, .53, AMBER)
-        self.text("СОҢҒЫ", -1.64, .36, .205, PAPER, True)
-        self.text("АУЫСЫМ", -1.64, .14, .205, PAPER, True)
-        self.text(tr("menu_subtitle"), -1.59, -.02, .072, AMBER)
-        self.text(tr("menu_blurb"), -1.59, -.155, .051, PAPER)
-        top = -.34
+        # Тёмная вуаль слева — сплошная у края, прозрачная к середине кадра.
+        for i in range(22):
+            self.rect(-1.78 + i * .075, 1., .08, 2., (.005, .008, .009, .88 * (1 - i / 22) ** 1.6))
+        self.rect(-1.78, 1., 3.56, .16, (0, 0, 0, .55))
+        self.rect(-1.78, -.84, 3.56, .16, (0, 0, 0, .55))
+        # Шапка в виде штампа архивного дела.
+        self.text(tr("menu_tag"), -1.58, .84, .04, FADE, mono=True)
+        self.rect(-1.58, .775, .012, .26, BLOOD)
+        self.text("СОҢҒЫ", -1.52, .6, .215, PAPER, True)
+        self.text("АУЫСЫМ", -1.52, .39, .215, PAPER, True)
+        self.text(tr("menu_subtitle"), -1.5, .14, .07, AMBER, font=app.font_hand)
+        self.text(tr("menu_blurb"), -1.5, .005, .043, FADE, font=app.font_hand)
+        top = -.3
+        entries = []
         if saved and not saved.finished:
-            self.btn(tr("continue"), -1.59, top, 1.48, app.resume_save)
-            top -= .13
-        self.btn(tr("start"), -1.59, top, 1.48, app.request_new)
-        top -= .13
-        self.btn(tr("settings"), -1.59, top, 1.48, lambda: app.settings_page(back=app.menu))
-        top -= .13
-        self.btn(tr("quit"), -1.59, top, 1.48, app.quit)
+            entries.append((tr("continue"), app.resume_save))
+        entries.append((tr("start"), app.request_new))
+        entries.append((tr("settings"), lambda: app.settings_page(back=app.menu)))
+        entries.append((tr("quit"), app.quit))
+        for i, (label, fn) in enumerate(entries):
+            self.text(f"{i + 1:02}", -1.55, top - .005, .033, BLOOD, mono=True)
+            self.link(label, -1.42, top, .066, fn, w=1.5)
+            top -= .125
         name = i18n.LANGUAGE_NAMES[i18n.current]
-        self.btn(tr("language_button", name=name), .86, .86, .76, app.toggle_language, False, h=.09)
-        self.text(tr("menu_footer"), -1.59, -.90, .033, FADE, mono=True)
-        self.text(tr("menu_clock"), 1.60, -.90, .037, PAPER, align=TextNode.ARight, mono=True)
+        self.link(name, 1.14, .9, .045, app.toggle_language, False, w=.64, font=app.font_m)
+        self.text(tr("menu_footer"), -1.58, -.915, .036, FADE, mono=True)
+        # Таймкод камеры наблюдения.
+        self.menu_rec = self.text("•", 1.18, -.89, .04, BLOOD, mono=True)
+        self.menu_clock = self.text("КАМ-05   23:40:00", 1.27, -.9, .037, PAPER, mono=True)
+
+    def menu_tick(self, t):
+        """Мигающая точка записи и бегущее время."""
+        if getattr(self, "menu_clock", None):
+            seconds = int(t)
+            self.menu_clock.setText(f"КАМ-05   23:40:{seconds % 60:02d}")
+            self.menu_rec.setTextColor(*(BLOOD if (t * 1.2) % 1 < .6 else (.2, .05, .04, 1)))
 
     # --- окно диалога/документа ------------------------------------------------------
     def dialog(self, kind, title, body, options, small=False, paper=False, typewriter=False, hand=False):
@@ -177,6 +203,13 @@ class Display:
             self.reveal_text = None
 
     # --- экран обхода ----------------------------------------------------------------
+    def show_keys(self, visible):
+        for node in getattr(self, "keybar", []):
+            if isinstance(node, TextNode):
+                node.setText(tr("hud_keys") if visible else "")
+            elif node is not None:
+                node.show() if visible else node.hide()
+
     def hud(self):
         self.rect(-1.75, .96, 1.71, .265, (.018, .036, .037, .86))
         self.rect(-1.75, .96, .015, .265, AMBER)
@@ -187,8 +220,9 @@ class Display:
         self.sub = self.text("", 0, -.73, .052, PAPER, wrap=2.95, align=TextNode.ACenter)
         self.stamina = self.rect(-.2, -.09, .4, .008, (.85, .87, .8, .55))
         self.stamina.hide()
-        self.rect(-1.77, -.89, 3.54, .12, (.02, .04, .04, .85))
-        self.text(tr("hud_keys"), -1.67, -.957, .036, FADE, mono=True)
+        # Подсказка по клавишам нужна только в начале смены, потом экран чистый.
+        self.keybar = [self.rect(-1.77, -.89, 3.54, .12, (.02, .04, .04, .85)),
+                       self.text(tr("hud_keys"), -1.67, -.957, .036, FADE, mono=True)]
         # Карточка главы (появляется при смене главы) и маркер цели.
         self.card = [self.text("", 0, .44, .05, AMBER, mono=True, align=TextNode.ACenter),
                      self.text("", 0, .3, .11, PAPER, True, align=TextNode.ACenter),

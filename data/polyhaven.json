@@ -3,22 +3,26 @@
   "models": [
     {
       "id": "metal_office_desk",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "modern_arm_chair_01",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "SchoolChair_01"
     },
     {
       "id": "Television_01",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "vintage_radio_transceiver",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "desk_lamp_arm_01"
@@ -28,7 +32,8 @@
     },
     {
       "id": "drawer_cabinet",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "vintage_electric_kettle"
@@ -50,24 +55,30 @@
     },
     {
       "id": "steel_frame_shelves_01",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "worn_metal_rack",
       "texture": 1024
     },
     {
-      "id": "cardboard_box_01"
+      "id": "cardboard_box_01",
+      "res": "2k",
+      "texture": 2048
     },
     {
-      "id": "Barrel_01"
+      "id": "Barrel_01",
+      "res": "2k",
+      "texture": 2048
     },
     {
       "id": "hand_truck"
     },
     {
       "id": "power_box_01",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "utility_box_01",
@@ -79,7 +90,8 @@
     },
     {
       "id": "portable_generator",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "metal_jerrycan"
@@ -108,7 +120,9 @@
       "texture": 1024
     },
     {
-      "id": "metal_tool_chest"
+      "id": "metal_tool_chest",
+      "res": "2k",
+      "texture": 2048
     },
     {
       "id": "tool_cart",
@@ -121,7 +135,9 @@
       "id": "plastic_crate_01"
     },
     {
-      "id": "propane_tank"
+      "id": "propane_tank",
+      "res": "2k",
+      "texture": 2048
     },
     {
       "id": "WetFloorSign_01"
@@ -131,7 +147,8 @@
     },
     {
       "id": "wheelchair_01",
-      "texture": 1024
+      "texture": 2048,
+      "res": "2k"
     },
     {
       "id": "korean_public_payphone_01",
@@ -188,6 +205,66 @@
     },
     {
       "id": "cigarette_pack"
+    },
+    {
+      "id": "metal_trash_can",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "barrel_03",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "old_tyre",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "barrel_stove",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "boombox",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "SchoolDesk_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "Rockingchair_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "Megaphone_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "side_table_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "wooden_bucket_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "mantel_clock_01",
+      "res": "2k",
+      "texture": 2048
+    },
+    {
+      "id": "vintage_cabinet_01",
+      "res": "2k",
+      "texture": 2048
     }
   ],
   "materials": [

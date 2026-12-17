@@ -25,6 +25,7 @@ from panda3d.core import (
 import i18n
 from lighting import Lights
 from night import DYNAMIC_BLOCKERS, PROPS, ROOT, SET, SITE, floor_z, zone
+from squeeze import bounds, sq     # комнаты сжаты: точки исходной планировки переносятся через sq()
 
 PLAYER_MASK = BitMask32.bit(0)
 FEED_MASKS = [BitMask32.bit(i + 1) for i in range(4)]
@@ -32,19 +33,22 @@ SENSOR_POS = (-0.5, 3.3, 1.42)
 # Фототекстуры поверхностей (assets/materials, Poly Haven CC0) → имена в scene.frag.
 MATERIALS = {"wall": "wall", "floor": "floor", "lino": "linoleum", "ceil": "ceiling",
              "metal": "painted_metal", "rust": "rust"}
-GUARD_ROOM = Vec4(-21, -9, 2, 13)
+GUARD_ROOM = Vec4(*bounds("G"))
 TV_SCREEN = ((-.182, .182, -.148, .148), (-.072, -.214, .238))   # рамка и центр экрана в модели телевизора
 TORCH_OFFSET = (.24, .05, -.24)   # фонарь в руке: правее и ниже глаз — так видны тени
 # Где стоит фигура на каждом канале камеры (шаги с полем "ghost").
-GHOST_SPOTS = [(-15.6, 8.45, 0), (4.5, 10.3, 0), (-3.5, -9.6, 0), (18.5, 11, -2.7)]
+GHOST_SPOTS = [(*sq(x, y), z) for x, y, z in ((-15.6, 8.45, 0), (4.5, 10.3, 0), (-3.5, -9.6, 0), (18.5, 11, -2.7))]
 POSTERS = [
-    ("ears", -18.8, 12.86, 2.86, .91, 1.21, 0),
+    ("ears", -18.8, 12.86, 1.95, .91, 1.21, 0),
     ("shift", -20.87, 7.3, 2.13, .98, 1.31, 90),
     ("relay", -7.88, -8.1, 2.05, .97, 1.30, 90),
     ("ears", 17.1, 19.89, -.77, .93, 1.24, 0),
     ("shift", 13.65, 1.88, 1.98, .9, 1.2, 0),
     ("relay", 6.2, 18.88, 1.89, 1.27, 1.69, 0),
 ]
+
+
+POSTERS = [(art, *sq(x, y, .3), *rest) for art, x, y, *rest in POSTERS]
 
 
 def filename(path):
@@ -260,7 +264,7 @@ class Site:
         self.build_windows()
         self.fan = self.extractor()
         self.build_posters()
-        self.seal = self.stencil(7.54, 15.13, 1.08, .135)
+        self.seal = self.stencil(*sq(7.54, 15.13, .3), 1.08, .135)
         self.badge = self.stencil(9.6, -1.697, 1.19, .122, 180)
         self.label_root = render.attachNewNode("signs")
         self.relabel()
@@ -269,8 +273,12 @@ class Site:
         # Фигуры: посетитель на камерах и в погоне, фантом, двойник игрока.
         self.visitor = self.figure()
         self.visitor.hide()
+        self.menu_figure = self.figure()          # стоит в конце коридора на главном экране
+        self.menu_figure.setPos(-2.6, .2, 0)
+        self.menu_figure.setH(90)
+        self.menu_figure.hide()
         self.phantom = Phantom(self, self.figure())
-        self.double = self.figure(tint=(.62, .78, .62, 1))
+        self.double = self.figure(tint=(.62, .78, .62, 1), kind="stranger")
         self.double.hide()
         self.ghost_id = None
         self.sensor_until = 0.0
@@ -283,25 +291,50 @@ class Site:
         self.build_filter()
 
     # --- построение сцены --------------------------------------------------
-    def figure(self, tint=None):
-        """Сменщица: реалистичная модель (Microsoft Rocketbox, MIT) в синем пальто.
+    def figure(self, tint=None, kind="shifter"):
+        """Фигура на камерах и в погоне.
 
-        Узел смотрит лицом в +Y (как ожидают lookAt в коде). Если модели нет,
-        используется процедурный силуэт.
+        kind="shifter" — «Ауысымшы»: длинные руки, вытянутая шея, голова набок,
+        лица нет (tools/make_shifter.py). kind="stranger" — обычная женщина
+        (двойник героини). Узел смотрит лицом в +Y (как ожидают lookAt в коде).
+        Если модели нет, используется процедурный силуэт.
         """
-        path = ROOT / "assets/models/stranger/stranger.bam"
+        path = ROOT / f"assets/models/{kind}/{kind}.bam"
+        if not path.exists():
+            path = ROOT / "assets/models/stranger/stranger.bam"
         if not path.exists():
             return silhouette(self.app.render)
-        if not hasattr(self, "_stranger"):
-            self._stranger = self.app.loader.loadModel(filename(path))
-        root = self.app.render.attachNewNode("stranger")
-        body = self._stranger.copyTo(root)
+        cache = getattr(self, "_models", {})
+        self._models = cache
+        if kind not in cache:
+            cache[kind] = self.app.loader.loadModel(filename(path))
+        root = self.app.render.attachNewNode(kind)
+        body = cache[kind].copyTo(root)
         body.setH(180)
+        if kind == "shifter":
+            root.setScale(.9, .9, 1.04)          # тоньше и выше человека
+            self.twitchers = getattr(self, "twitchers", [])
+            self.twitchers.append([body, 0.0, 0.0, 0.0])
         if self.model_shader:
             body.setShader(self.model_shader, 40)
         if tint:
             body.setColorScale(*tint)
         return root
+
+    def twitch(self, dt):
+        """Редкие резкие рывки: тело на кадр-другой дёргается и медленно возвращается."""
+        rng = getattr(self, "_twitch_rng", None) or random.Random(17)
+        self._twitch_rng = rng
+        for item in getattr(self, "twitchers", []):
+            body, h, r, z = item
+            if rng.random() < dt * .9:
+                h, r, z = rng.uniform(-9, 9), rng.uniform(-5, 5), rng.uniform(-.03, .02)
+            else:
+                k = min(1.0, dt * 2.2)
+                h, r, z = h * (1 - k), r * (1 - k), z * (1 - k)
+            body.setHpr(180 + h, 0, r)
+            body.setZ(z)
+            item[1:] = [h, r, z]
 
     def build_windows(self):
         """Окна караулки и склада с видом на ночную промзону."""
@@ -311,7 +344,7 @@ class Site:
         if self.shader_ok:
             yard = Shader.load(Shader.SL_GLSL, filename(ROOT / "assets/scene.vert"), filename(ROOT / "assets/yard.frag"))
         panorama = app.loader.loadTexture(filename(ROOT / "assets/night-yard.png"))
-        for x, y, z, w, h in [(-15.6, 12.76, 2.65, 5.1, 1.62), (3., 18.77, 2.41, 6.9, 2.15)]:
+        for x, y, z, w, h in [(*sq(-15.6, 12.76, .3), 2.05, 5.1, 1.3), (*sq(3., 18.77, .3), 2.41, 6.9, 2.15)]:
             glass = card(app.render, "yard beyond glass", (-w / 2, w / 2, -h / 2, h / 2))
             glass.setPos(x, y + .039, z)
             glass.setColor(.82, .88, .91, 1)
@@ -364,7 +397,7 @@ class Site:
     def extractor(self):
         """Вытяжной вентилятор в подвале: крутится, пока не начнётся погоня."""
         vent = self.app.render.attachNewNode("lower extraction fan")
-        vent.setPos(19.6, 19.78, -.65)
+        vent.setPos(*sq(19.6, 19.78, .3), -.65)
         back = card(vent, "housing", (-1., 1., -1., 1.))
         back.setColor(.075, .094, .099, 1)
         rotor = vent.attachNewNode("rotor")
@@ -398,13 +431,13 @@ class Site:
         solid_box(coat, "coat collar", .5, .2, .08, (.08, .11, .22, 1)).setPos(0, .02, 1.12)
         mitten = solid_box(coat, "mitten", .09, .05, .11, (.7, .62, .45, 1))
         mitten.setPos(-.2, -.1, .46)
-        coat.setPos(-13.9, 9.66, 0)
+        coat.setPos(*sq(-13.9, 9.66), 0)
         coat.hide()
         self.changes["coat"] = coat
         # Мокрые следы от проходной до склада.
         trail = render.attachNewNode("wet footprints")
         texture = footprint_texture()
-        points = [(-20.8, .4), (-15.0, .55), (-6.0, .7), (2.2, .9), (3.0, 2.6), (3.4, 6.0), (4.2, 9.4)]
+        points = [sq(*p) for p in ((-20.8, .4), (-15.0, .55), (-6.0, .7), (2.2, .9), (3.0, 2.6), (3.4, 6.0), (4.2, 9.4))]
         rng = random.Random(41)
         step = 0
         for (xa, ya), (xb, yb) in zip(points, points[1:]):
@@ -751,6 +784,11 @@ class Site:
         if self.door:
             self.door.setZ(2.9 * (1.0 - self.door_level))
         self.phantom.update(app, dt)
+        self.twitch(dt)
+        if app.mode == "menu":
+            self.menu_figure.show()
+        else:
+            self.menu_figure.hide()
         # Двойник игрока на канале 01 (шаг «Дежурная на записи»).
         if app.record.step.get("double") and app.mode == "cctv":
             self.double.setPos(app.x, app.y - .35, 0)

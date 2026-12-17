@@ -8,3 +8,5 @@ qa/
 .pytest_cache/
 *.log
 assets_src/
+tools/voice_raw/
+tools/_orig_blockers.json

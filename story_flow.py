@@ -182,6 +182,8 @@ class StoryFlow:
     def story_dialog(self, error=False):
         record = self.record
         step = record.step
+        if self.open_closeup(step):
+            return
         if step.get("reel"):
             self.open_reel()
             return
@@ -225,6 +227,29 @@ class StoryFlow:
         self.ask(record.chapter[1] + "   /   " + channel, step["title"],
                  (step.get("hint", "") + "\n\n" if error else "") + text, options,
                  paper=step["st"] in ("log", "rules", "manifest"), typewriter=eleventh, hand=eleventh)
+
+    def open_closeup(self, step):
+        """Шаг с полем "closeup": сначала задание крупным планом, потом запись/выбор."""
+        spec = step.get("closeup")
+        if not spec or not self.closeup.available or getattr(self, "closeup_passed", None) == step["id"]:
+            return False
+        spec = dict(spec)
+        kind = spec.pop("kind")
+
+        def done():
+            self.closeup_passed = step["id"]
+            if "puzzle" in step:
+                self.advance()
+            else:
+                self.story_dialog()
+        try:
+            self.closeup.open(kind, done, step, **spec)
+        except Exception as error:          # сцена не собралась — шаг проходится как раньше
+            print("closeup failed:", kind, error)
+            self.closeup.teardown()
+            self.closeup.available = False
+            return False
+        return True
 
     def puzzle(self, error=False):
         """Последовательность рукояток/дорожек: нужно нажать в верном порядке."""

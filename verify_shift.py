@@ -31,6 +31,9 @@ def verify(a, destination):
 
     def snap(name, frames=5, dt=.03):
         for _ in range(frames):
+            if a.mode == "closeup":
+                a.elapsed += dt
+                a.closeup.tick(dt)
             a.events.update(dt, False)
             a.audio.update(dt, {}, 1.0)
             a.site.update(a, dt)
@@ -70,7 +73,7 @@ def verify(a, destination):
                 if nb in grid and nb not in seen and walkable((i + nb[0]) / 4, (j + nb[1]) / 4):
                     queue.append(nb)
                     seen.add(nb)
-        raise AssertionError("Unreachable " + key)
+        raise AssertionError(f"Unreachable {key}: из ({a.x:.1f}, {a.y:.1f}), просмотрено клеток {len(seen)}")
 
     def run_hunt(limit=4000, dt=.05):
         for _ in range(limit):
@@ -79,6 +82,20 @@ def verify(a, destination):
             a.hunt.update(dt)
             a.site.update(a, dt)
         raise AssertionError("hunt did not finish in mode " + a.mode)
+
+    # Задания крупным планом: снимок (на основном маршруте) и автопрохождение.
+    original_use = a.use
+    route = None
+
+    def use():
+        original_use()
+        if a.mode == "closeup":
+            if route == "last":
+                snap("cu-" + a.record.step["id"], frames=30)
+            a.closeup.solve()
+            closeups.append(a.record.step["id"] if a.record.step else "")
+    a.use = use
+    closeups = []
 
     for route in ("last", "normal", "breach"):
         a.new()
@@ -262,7 +279,7 @@ def verify(a, destination):
                     snap("05-rules")
                 a.use()
                 a.use()
-            elif "puzzle" in step:
+            elif "puzzle" in step and r.index == idx:
                 a.number(step["buttons"].index(step["puzzle"][1]))      # ошибка → сброс
                 for word in step["puzzle"]:
                     a.number(step["buttons"].index(word))
@@ -316,7 +333,8 @@ def verify(a, destination):
 
     result = json.dumps({"endings": 3, "casesPerRoute": 6, "stepsPerRoute": len(NIGHT),
                          "reachableInteractions": routed, "languages": ["ru", "kk"],
-                         "scriptedEvents": len(a.events.events), "screenshots": shots}, indent=2)
+                         "scriptedEvents": len(a.events.events), "closeups": len(closeups),
+                         "screenshots": shots}, indent=2)
     (out / "verification.json").write_text(result, "utf-8")
     print(result)
 

@@ -82,13 +82,16 @@ void main(){
     // Тон: мягкая S-кривая, холодные тени, тёплые света, обесцвечивание при испуге.
     c = c * c * (3. - 2. * c) * .35 + c * .65;
     float lum = luminance(c);
-    c = mix(vec3(lum), c, .9 - .3 * fear) * mix(vec3(.88, .97, 1.04), vec3(1.06, 1.0, .93), smoothstep(.05, .6, lum));
+    // Плёночная «реалистичная» гамма: приглушённые цвета, глубокие холодные тени,
+    // чуть приподнятый чёрный (как у ночной съёмки) и тёплые блики ламп.
+    c = mix(vec3(lum), c, .72 - .3 * fear) * mix(vec3(.84, .95, 1.06), vec3(1.07, 1.0, .9), smoothstep(.05, .6, lum));
+    c = max(c - .012, 0.) * 1.03 + vec3(.006, .008, .010);
     c *= brightness;
 
     // Виньетка, которая «сжимается» при испуге и слегка пульсирует.
     float lens = dot(from_center, from_center);
     float pulse = .5 + .5 * sin(tick * 6.);
-    c *= 1. - (.36 + .3 * fear + .06 * fear * pulse) * smoothstep(.06, .52, lens);
+    c *= 1. - (.46 + .3 * fear + .06 * fear * pulse) * smoothstep(.06, .52, lens);
 
     // Плёночное зерно, сильнее в тенях.
     float g = hash(floor(uv / unit) + fract(tick * 13.1) * vec2(91.7, 37.3)) - .5;

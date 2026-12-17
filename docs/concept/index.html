@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Соңғы ауысым — концепт</title>
+<meta name="claude:search" content="Дизайн-документ 3D психологического хоррора «Соңғы ауысым» о первой ночной смене охранницы на «Пост 17». Тёмная страница в духе пульта видеонаблюдения: карта здания, хронология ночи, 37 шагов сюжета, задания крупным планом, правила смены, расследования, механики и три концовки. Похоже на игровую библию или концепт-документ.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: hushed, cinematic night horror; a game bible for a review board
+   IDEA the night-shift dossier of Post 17: CCTV phosphor screens, a typed order sheet, a paper log
+   PICTURE a real in-game still re-graded to the target look, with the new minimal HUD laid over it
+   COLOUR fixed night palette: near-black ground, CCTV phosphor green, paper, one emergency red
+   TYPE Oswald for titles (Kazakh glyphs), IBM Plex Sans text, Plex Mono only for in-world screens, Caveat for handwriting
+   LAYOUT full-bleed hero still with title in its dark corner; bands below, 1240px content, stacks under 600px */
+:root{color-scheme:dark;--bg:#0b0e0d;--bg2:#121715;--line:#26302c;--ink:#e6ebe8;--mute:#9aa7a1;--ph:#8fe0bf;--ph2:#1d3b31;--paper:#ebe5d6;--pink:#2a2520;--red:#e5402e;--amber:#e8b04a}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+h1,h2,h3{font-family:Oswald,"Arial Narrow",sans-serif;font-weight:600;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,46px);margin-bottom:14px}
+h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.lead{font-size:18px;color:var(--mute);max-width:62ch}
+.mute{color:var(--mute)}
+.scroll{overflow-x:auto}
+nav.bar{position:sticky;top:0;z-index:20;background:rgba(11,14,13,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.bar .in{display:flex;gap:4px;overflow-x:auto;padding:0 max(5vw,16px);scrollbar-width:none}
+nav.bar a{flex:none;color:var(--mute);text-decoration:none;padding:14px 10px;font-size:15px;min-height:44px}
+nav.bar a:hover,nav.bar a:focus-visible{color:var(--ph);outline:none}
+/* hero */
+.hero{position:relative;min-height:min(92svh,820px);display:grid;align-items:end;overflow:hidden;background:#000}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.grade{filter:saturate(.7) contrast(1.15) brightness(.8) hue-rotate(-6deg)}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 60% 40%,transparent 35%,rgba(0,0,0,.85) 100%)}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.22;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.hero .txt{position:relative;padding:0 max(5vw,16px) clamp(28px,5vw,64px);max-width:1240px;margin:0 auto;width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:end}
+.hero h1{font-size:clamp(54px,9vw,120px);color:#fff}
+.hero .sub{font-size:19px;color:#cfd8d3;margin-top:14px;max-width:44ch}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.14)}
+.facts div{background:rgba(8,10,9,.78);padding:14px 16px}
+.facts b{display:block;font:600 clamp(28px,3.4vw,40px)/1 Oswald,sans-serif;color:var(--ph)}
+.facts span{font-size:14px;color:#c4ccc8}
+.hud-time{position:absolute;top:20px;left:max(5vw,16px);font:500 15px "IBM Plex Mono",monospace;color:rgba(230,235,232,.75)}
+.hud-sub{position:absolute;left:50%;transform:translateX(-50%);top:34%;font-size:17px;color:#f2f2ee;text-shadow:0 1px 3px #000;text-align:center;width:min(90%,640px)}
+.hud-breath{position:absolute;top:20px;right:max(5vw,16px);display:flex;align-items:center;gap:10px;font-size:13px;color:#cfd8d3}
+.hud-breath i{display:block;width:110px;height:4px;background:rgba(255,255,255,.18);border-radius:2px;overflow:hidden}
+.hud-breath i::after{content:"";display:block;height:100%;width:28%;background:var(--red)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+/* premise */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.pillars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pill{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:18px}
+.pill h3{color:var(--ph);font-size:20px}
+.pill p{font-size:15px;color:#c9d1cd;margin:0}
+/* map */
+.map{background:#0e1412;border:1px solid var(--line);border-radius:6px;padding:12px}
+.map svg{display:block;width:100%;min-width:720px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px;font-size:14px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:14px;height:10px;margin-right:7px;vertical-align:middle;background:var(--c)}
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:26px}
+.room{border-top:3px solid var(--c);background:var(--bg2);padding:14px 16px;border-radius:0 0 6px 6px}
+.room h3{font-size:19px}
+.room p{font-size:14.5px;color:#c9d1cd;margin:0}
+/* night */
+.band.night{background:#0f1513}
+.tl{display:flex;height:54px;border-radius:4px;overflow:hidden;margin:18px 0 8px}
+.tl div{position:relative;border-right:2px solid #0f1513;display:flex;align-items:center;justify-content:center;font:600 15px Oswald,sans-serif;color:#0b0e0d}
+.tlax{display:flex;justify-content:space-between;font:500 13px "IBM Plex Mono",monospace;color:var(--mute)}
+.budget{display:grid;gap:8px;margin-top:28px}
+.brow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:15px}
+.brow i{display:block;height:12px;background:var(--ph2);border-radius:2px;position:relative}
+.brow i::after{content:"";position:absolute;inset:0;width:var(--w);background:var(--ph);border-radius:2px}
+.brow b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow.total{border-top:1px solid var(--line);padding-top:10px;font-weight:600}
+/* chapters */
+.ch{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,3vw,40px);padding:34px 0;border-top:1px solid var(--line)}
+.card{background:#000;border:1px solid #2d3833;padding:22px;border-radius:4px;margin-bottom:16px}
+.card .t{font:500 44px/1 Oswald,sans-serif;color:var(--ph)}
+.card h3{font-size:30px;margin:8px 0 2px}
+.card .ru{color:var(--mute);font-size:15px}
+.card .q{margin-top:12px;font-style:italic;color:#d9dfdc}
+.shot{position:relative;border-radius:4px;overflow:hidden;background:#000;aspect-ratio:2/1}
+.shot img{width:100%;height:100%;object-fit:cover}
+.shot .cap{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 10px;font-size:14px;color:#eef2ef;background:linear-gradient(transparent,rgba(0,0,0,.85))}
+.steps{list-style:none;margin:0;padding:0;counter-reset:none}
+.steps li{display:grid;grid-template-columns:2.4em 1.8em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid #1d2522;font-size:15.5px}
+.steps .n{font:500 15px "IBM Plex Mono",monospace;color:var(--mute);text-align:right}
+.tag{font:600 13px "IBM Plex Mono",monospace;text-align:center;border-radius:3px;height:22px;line-height:22px;color:#0b0e0d;background:var(--c)}
+.steps .task{display:inline-block;margin-left:6px;font-size:13px;color:var(--amber);white-space:nowrap}
+.steps em{color:#ff9a8c;font-style:normal}
+/* tasks */
+.tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:26px}
+.tk{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.tk h3{font-size:19px;display:flex;justify-content:space-between;gap:10px}
+.tk h3 small{font:500 13px "IBM Plex Mono",monospace;color:var(--amber);white-space:nowrap;padding-top:4px}
+.tk p{font-size:14.5px;color:#c9d1cd;margin:0 0 6px}
+.tk .m{font-size:13.5px;color:var(--mute)}
+.mock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.mk{background:#050706;border:1px solid #2a3430;border-radius:6px;overflow:hidden}
+.mk .fig{position:relative;aspect-ratio:16/9}
+.mk .fig>svg,.mk .fig>img{position:absolute;inset:0;width:100%;height:100%}
+.mk .fig>img{object-fit:cover}
+.mk .lab{padding:12px 16px;font-size:14.5px;color:#c9d1cd;border-top:1px solid #1c2421}
+.mk .lab b{color:var(--ink);font-family:Oswald,sans-serif;font-weight:500;font-size:18px;display:block}
+/* rules sheet */
+.sheet{background:var(--paper);color:#1d1b17;padding:clamp(22px,4vw,44px);border-radius:2px;box-shadow:0 2px 0 #b9b2a1,0 18px 40px rgba(0,0,0,.5);font:15.5px/1.55 "IBM Plex Mono",monospace;transform:rotate(-.4deg)}
+.sheet h3{font:600 22px "IBM Plex Mono",monospace;text-align:center;margin-bottom:4px}
+.sheet .hd{text-align:center;font-size:13px;margin-bottom:18px;color:#5b564b}
+.sheet ol{margin:0;padding-left:2.2em}
+.sheet li{margin-bottom:9px}
+.sheet li.fake{font-family:"Courier New",monospace;letter-spacing:.04em;color:#2c2924}
+.sheet .r11{font:500 25px/1.2 Caveat,cursive;color:#7a1f14;margin-top:16px;border-top:1px dashed #a49d8c;padding-top:12px}
+.rt{font-size:14.5px}
+.rt td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.rt th{text-align:left;padding:8px;color:var(--mute);font-weight:400;font-size:13.5px;border-bottom:1px solid var(--line)}
+.rt td:first-child{font:500 14px "IBM Plex Mono",monospace;color:var(--ph);white-space:nowrap}
+/* cases */
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.cs{background:var(--paper);color:#24211b;border-radius:3px;padding:18px 20px}
+.cs h3{font-size:21px}
+.cs .ch2{font-size:13px;color:#6b6556;margin-bottom:10px}
+.cs ol{margin:0 0 10px;padding-left:1.3em;font-size:14.5px}
+.cs .ans{border-top:1px solid #c7bfac;padding-top:9px;font-size:14.5px}
+.cs .ans b{color:#8a2216}
+/* threat */
+.noise{display:grid;gap:9px;margin-top:8px}
+.nrow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4em;gap:12px;align-items:center;font-size:15px}
+.nrow i{height:10px;background:linear-gradient(90deg,var(--red),rgba(229,64,46,.25));border-radius:2px;width:var(--w)}
+.nrow b{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.tbl th,.tbl td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl th{color:var(--mute);font-weight:400}
+.tbl td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* endings */
+.ends{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.end{background:#000;border-radius:4px;overflow:hidden;border:1px solid #232c28;display:flex;flex-direction:column}
+.end .fig{position:relative;aspect-ratio:4/3;overflow:hidden}
+.end .fig img{width:100%;height:100%;object-fit:cover}
+.end .over{position:absolute;inset:0}
+.end .stamp{position:absolute;left:12px;top:10px;font:500 13px "IBM Plex Mono",monospace;color:#d8f5e8}
+.end .title{position:absolute;left:14px;right:14px;bottom:12px;font:600 26px/1.05 Oswald,sans-serif;color:#fff;text-shadow:0 2px 8px #000}
+.end .body{padding:16px 18px;font-size:14.5px;color:#cbd3cf;flex:1}
+.end .body b{color:var(--ink)}
+.end .cond{font-size:13.5px;color:var(--amber);margin-bottom:8px}
+/* visual */
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ba figure{margin:0;position:relative;border-radius:4px;overflow:hidden;aspect-ratio:16/9;background:#000}
+.ba figure img{width:100%;height:100%;object-fit:cover}
+.ba figcaption{position:absolute;left:10px;top:8px;font-size:13px;background:rgba(0,0,0,.7);padding:3px 8px;border-radius:3px}
+.cold{filter:saturate(.55) contrast(1.25) brightness(.62) hue-rotate(-14deg)}
+.sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:20px}
+.sw div{border-radius:4px;overflow:hidden;background:var(--bg2);border:1px solid var(--line);font-size:14px}
+.sw div i{display:block;height:54px;background:var(--c)}
+.sw div span{display:block;padding:8px 10px;color:#c9d1cd}
+.lists{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:28px}
+.lists ul{margin:0;padding-left:1.1em;font-size:15px;color:#c9d1cd}
+.lists li{margin-bottom:6px}
+.lists h3{font-size:20px;color:var(--ph)}
+footer{padding:30px max(5vw,16px);border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:900px){.hero .txt{grid-template-columns:minmax(0,1fr)}.ends{grid-template-columns:minmax(0,1fr)}.lists{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.two,.ch,.mock{grid-template-columns:minmax(0,1fr)}.pillars{grid-template-columns:minmax(0,1fr)}.ba{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.brow,.nrow{grid-template-columns:minmax(0,1fr) 3.6em}.brow i,.nrow i{grid-column:1/-1;grid-row:2}.hud-sub{top:40%;font-size:15px}.tl div{font-size:0}}
+@media(prefers-reduced-motion:no-preference){.hero>img{animation:drift 22s ease-in-out infinite alternate}@keyframes drift{from{transform:scale(1.04)}to{transform:scale(1.1) translateX(-1.5%)}}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <img class="grade" src="hero.jpg" alt="Пустой коридор поста, свет гаснет за спиной">
+  <div class="vig"></div><div class="grain"></div>
+  <div class="hud-time">05:59</div>
+  <div class="hud-breath">Тыныс <i></i></div>
+  <div class="hud-sub">[Рольставня өзі көтерілді. Артыңа қарама.]</div>
+  <div class="txt">
+    <div>
+      <h1>Соңғы ауысым</h1>
+      <p class="sub">Первая ночная смена на «Пост 17». Бывшая акустическая лаборатория помнит каждый голос, а то, что в ней живёт, охотится на звук.</p>
+    </div>
+    <div>
+      <div class="facts">
+        <div><b>1</b><span>ночь, 23:40–05:59</span></div>
+        <div><b>8</b><span>глав</span></div>
+        <div><b>37</b><span>шагов сюжета</span></div>
+        <div><b>14</b><span>заданий крупным планом</span></div>
+        <div><b>6</b><span>расследований</span></div>
+        <div><b>~45</b><span>минут, до 60</span></div>
+      </div>
+      <p class="note">Кадр из текущей сборки, перекрашенный в целевую палитру. Интерфейс поверх кадра — макет новой версии.</p>
+    </div>
+  </div>
+</header>
+
+<nav class="bar" aria-label="Разделы"><div class="in">
+  <a href="#game">Игра</a><a href="#map">Здание</a><a href="#night">Ночь</a><a href="#story">Сюжет</a><a href="#tasks">Задания</a><a href="#rules">Правила</a><a href="#cases">Расследования</a><a href="#threat">Ауысымшы</a><a href="#endings">Концовки</a><a href="#look">Внешний вид</a><a href="#tz">ТЗ</a>
+</div></nav>
+
+<section class="band" id="game"><div class="in two">
+  <div>
+    <h2>О чём игра</h2>
+    <p class="lead">Дане 19 лет. Девять дней назад с этого поста пропала охранница Алия. Сегодня Дана впервые выходит в ночь одна: сменщика нет, на столе лежит «Бұйрық № 17» с десятью правилами смены.</p>
+    <p>В 1987–1994 годах в подвале здания работала реверберационная «Камера-0», где звук не затухает. Здание запомнило голоса всех, кто здесь дежурил, и из этих голосов сложилось эхо — <b>«Ауысымшы»</b>, «тот, кто принимает смену». Оно слепое и ищет людей по звуку. Чтобы занять чужое место, ему нужно одно: человек должен сам назвать своё имя.</p>
+    <p>Алия своё имя назвала. Дане нужно продержаться до утра и выяснить, что с ней случилось. Главное — не повторить её ошибку.</p>
+  </div>
+  <div class="pillars">
+    <div class="pill"><h3>Оно слышит</h3><p>Бег, щелчок фонаря, скрип двери и тяжёлое дыхание выдают тебя. Шкала «Тыныс» отвечает и за бег, и за задержку дыхания в шкафу.</p></div>
+    <div class="pill"><h3>Безопасный звук</h3><p>Пока гудит вентилятор в подвале, всё в порядке. Страшно становится, когда в здании наступает тишина.</p></div>
+    <div class="pill"><h3>Знакомое — чужое</h3><p>Эталонные кадры камер, твой почерк в журнале, твой голос в рации, твоя отметка в табеле. Всё, что ты видела в начале ночи, к утру меняется.</p></div>
+    <div class="pill"><h3>Руки, а не стрелка</h3><p>В 14 заданиях игра переходит на крупный план: мышью перематываешь плёнку, соединяешь провода, сверяешь пломбы через лупу. Сначала нужно подумать, потом действовать.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="map" style="background:#0f1513"><div class="in">
+  <h2>Здание: никаких прямых коридоров</h2>
+  <p class="lead">Сейчас коридор — одна длинная прямая, комнаты пустые. В новом плане коридор ломается дважды. За каждым поворотом не видно, что дальше, и в каждой комнате есть свой ориентир.</p>
+  <div class="map scroll">
+    <svg viewBox="0 0 1000 560" role="img" aria-label="План здания Пост 17">
+      <defs>
+        <pattern id="h" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#24302b" stroke-width="3"/></pattern>
+        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e5402e"/></marker>
+      </defs>
+      <rect width="1000" height="560" fill="#0e1412"/>
+      <g fill="#16201c" stroke="#5c6e66" stroke-width="2">
+        <rect x="40" y="250" width="150" height="180" style="fill:#2a2418"/>
+        <rect x="40" y="110" width="150" height="120"/>
+        <rect x="200" y="110" width="60" height="330" fill="url(#h)"/>
+        <rect x="170" y="440" width="120" height="80"/>
+        <rect x="260" y="110" width="560" height="60" fill="url(#h)"/>
+        <rect x="300" y="190" width="260" height="230" style="fill:#1a2420"/>
+        <rect x="590" y="190" width="190" height="140" style="fill:#2a1d12"/>
+        <rect x="820" y="110" width="90" height="150"/>
+      </g>
+      <g fill="none" stroke="#e5402e" stroke-width="2" stroke-dasharray="6 5" opacity=".9">
+        <rect x="590" y="360" width="370" height="180" stroke="#5c6e66" stroke-dasharray="5 5"/>
+      </g>
+      <rect x="820" y="390" width="120" height="130" fill="#241414" stroke="#7a3a32" stroke-width="2"/>
+      <g stroke="#7a3a32" stroke-width="2">
+        <path d="M830 400l10 10l10-10l10 10l10-10l10 10l10-10l10 10l10-10l10 10l10-10" fill="none"/>
+        <path d="M830 510l10-10l10 10l10-10l10 10l10-10l10 10l10-10l10 10l10-10l10 10" fill="none"/>
+      </g>
+      <circle cx="690" cy="450" r="38" fill="none" stroke="#8fe0bf" stroke-width="2"/>
+      <path d="M690 412v76M652 450h76M663 423l54 54M717 423l-54 54" stroke="#8fe0bf" stroke-width="1.5" opacity=".7"/>
+      <g fill="#3a4a43">
+        <rect x="320" y="210" width="16" height="190"/><rect x="370" y="210" width="16" height="150"/><rect x="420" y="250" width="16" height="150"/><rect x="470" y="210" width="16" height="150"/><rect x="520" y="250" width="16" height="150"/>
+      </g>
+      <line x1="500" y1="110" x2="500" y2="170" stroke="#e8b04a" stroke-width="4"/>
+      <line x1="180" y1="520" x2="280" y2="520" stroke="#e8b04a" stroke-width="5"/>
+      <g fill="#8fe0bf">
+        <path d="M55 265l40 20l-40 18z" opacity=".8"/><path d="M305 200l45 15l-30 30z" opacity=".8"/><path d="M770 200l-45 15l30 30z" opacity=".8"/><path d="M600 370l45 12l-30 30z" opacity=".8"/>
+      </g>
+      <g fill="none" stroke="#e8b04a" stroke-width="2">
+        <rect x="240" y="300" width="14" height="22"/><rect x="540" y="400" width="14" height="22"/><rect x="600" y="505" width="14" height="22"/><rect x="760" y="300" width="14" height="22"/>
+      </g>
+      <path d="M880 455L760 455L720 420L865 260L865 140L520 140L230 140L230 400L195 400" fill="none" stroke="#e5402e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#ar)"/>
+      <g font-family="IBM Plex Sans,sans-serif" font-size="16" fill="#e6ebe8">
+        <text x="115" y="335" text-anchor="middle">Күзет</text><text x="115" y="355" text-anchor="middle">бөлмесі</text>
+        <text x="115" y="165" text-anchor="middle">Архив</text>
+        <text x="430" y="440" text-anchor="middle" dy="-4">Қойма</text>
+        <text x="685" y="265" text-anchor="middle">Электр</text><text x="685" y="285" text-anchor="middle">қалқаны</text>
+        <text x="865" y="200" text-anchor="middle" font-size="14">Лестница</text><text x="865" y="218" text-anchor="middle" font-size="14">вниз</text>
+        <text x="230" y="490" text-anchor="middle" font-size="14">Тамбур</text>
+        <text x="880" y="460" text-anchor="middle">Камера-0</text>
+        <text x="690" y="520" text-anchor="middle" font-size="14">Вентилятор</text>
+        <text x="390" y="98" font-size="14" fill="#9aa7a1">Әкімшілік дәліз — 3 участка, 2 поворота</text>
+        <text x="600" y="355" font-size="14" fill="#9aa7a1">−1 этаж · техникалық жертөле</text>
+        <text x="510" y="190" font-size="13" fill="#e8b04a">пожарная дверь</text>
+        <text x="296" y="545" font-size="13" fill="#e8b04a">рольставня</text>
+      </g>
+    </svg>
+  </div>
+  <div class="legend">
+    <span style="--c:#8fe0bf">камера наблюдения (4)</span>
+    <span style="--c:#e8b04a">шкаф для укрытия</span>
+    <span style="--c:#e5402e">маршрут Ауысымшы в «Соңғы сағат»</span>
+    <span style="--c:#2c3a34">коридор</span>
+  </div>
+  <div class="rooms">
+    <div class="room" style="--c:#e8b04a"><h3>Күзет бөлмесі</h3><p>Тёплая настольная лампа и пульт на четыре кинескопа. Окно в коридор, чайник, календарь 1994 года, кресло Алии. До 6-й главы это единственное безопасное место.</p></div>
+    <div class="room" style="--c:#9aa7a1"><h3>Әкімшілік дәліз</h3><p>Три участка с разным светом: лампы дневного света, перегоревший участок, аварийные лампы. Посередине пожарная дверь, в нише стенд «Тыңдаңыз!», доска объявлений, ряд шкафчиков.</p></div>
+    <div class="room" style="--c:#8fe0bf"><h3>Қойма</h3><p>Лабиринт из высоких стеллажей с ящиками и плёнками. Сквозь полки видно не всё, поэтому камера 2 здесь — главный свидетель.</p></div>
+    <div class="room" style="--c:#e07a3a"><h3>Электр қалқаны</h3><p>Оранжевые лампы в клетках, жгуты кабелей, щит с автоматами и жёлтый рычаг «ТИМЕ». Здесь же коммутатор внутреннего телефона на 17 пар.</p></div>
+    <div class="room" style="--c:#e5402e"><h3>Техникалық жертөле</h3><p>Огромный вентилятор, трубы, пандус. Дверь Камеры-0, обитая акустическими клиньями, и катушечный магнитофон у порога.</p></div>
+  </div>
+</div></section>
+
+<section class="band night" id="night"><div class="in">
+  <h2>Ночь в реальном масштабе времени</h2>
+  <p class="lead">Ширина каждой главы на полосе соответствует игровому времени. Цвет показывает, насколько опасна глава: от спокойного обхода до красного финала.</p>
+  <div class="tl" id="tl"></div>
+  <div class="tlax"><span>23:40</span><span>01:00</span><span>02:00</span><span>03:00</span><span>04:00</span><span>05:00</span><span>06:00</span></div>
+  <h3 style="margin-top:34px">Хронометраж: цель 45 минут, предел 60</h3>
+  <p class="mute">Сколько длится каждая глава у обычного игрока. Медленному игроку нужно до 55 минут, а если поймают, повтор с контрольной точки займёт 1–2 минуты.</p>
+  <div class="budget" id="budget"></div>
+</div></section>
+
+<section class="band" id="story"><div class="in">
+  <h2>Сюжет: 8 глав, 37 шагов</h2>
+  <p class="lead">Каждая глава начинается с карточки: время и одна строка. Тип шага: <span class="tag" style="--c:#8fe0bf;display:inline-block;width:1.7em">Т</span> тексеру — проверить точку, <span class="tag" style="--c:#ebe5d6;display:inline-block;width:1.7em">Қ</span> құжат — прочитать документ, <span class="tag" style="--c:#e8b04a;display:inline-block;width:1.7em">Ш</span> шешім — принять решение. Оранжевым отмечены задания крупным планом.</p>
+  <div id="chapters"></div>
+</div></section>
+
+<section class="band" id="tasks" style="background:#0f1513"><div class="in">
+  <h2>14 заданий крупным планом</h2>
+  <p class="lead">Нажимаешь E — камера наезжает на предмет, курсор становится рукой. Каждое задание занимает 1–3 минуты, и в нём нужно подумать. Подсказки игра не даёт, ответ всегда лежит в журнале или в эталонах. Основа уже есть в v3 («Опись», «Пломбы», «Плёнка», «Щит», «Шкаф»). Её переносим в 3D-здание и добавляем недостающие задания.</p>
+  <div class="mock" style="margin-top:26px">
+    <div class="mk"><div class="fig">
+      <svg viewBox="0 0 640 360" aria-label="Макет: магнитофон">
+        <rect width="640" height="360" fill="#120f0c"/>
+        <rect x="60" y="40" width="520" height="230" rx="8" fill="#cfcabc"/><rect x="60" y="250" width="520" height="40" fill="#8b6a45"/>
+        <g fill="#2b2822"><circle cx="200" cy="140" r="78"/><circle cx="440" cy="140" r="78"/></g>
+        <g fill="#5a4a38"><circle cx="200" cy="140" r="52"/><circle cx="440" cy="140" r="34"/></g>
+        <g stroke="#cfcabc" stroke-width="8"><path d="M200 140l0-40M200 140l35 20M200 140l-35 20"/><path d="M440 140l0-26M440 140l23 13M440 140l-23 13"/></g>
+        <path d="M200 218L300 232L340 232L440 218" stroke="#3b2f22" stroke-width="3" fill="none"/>
+        <rect x="80" y="300" width="480" height="44" fill="#0b0e0d" stroke="#2d3833"/>
+        <path id="wv" fill="none" stroke="#8fe0bf" stroke-width="1.6"/>
+        <rect x="372" y="300" width="36" height="44" fill="rgba(229,64,46,.25)" stroke="#e5402e"/>
+        <text x="380" y="296" font-size="13" fill="#e5402e" font-family="IBM Plex Mono,monospace">«…Алия»</text>
+        <g font-family="IBM Plex Mono,monospace" font-size="13" fill="#e6ebe8"><text x="80" y="30">ПРОСЛУШАНО 2 / 3</text><text x="430" y="30">колесо — перемотка</text></g>
+      </svg></div>
+      <div class="lab"><b>Магнитофон: найти и вырезать</b>Колесом мыши перематываешь плёнку, по форме волны находишь удар и вырезаешь ножницами фрагмент с именем. После третьего прослушивания голос на плёнке начинает отвечать тебе.</div></div>
+    <div class="mk"><div class="fig">
+      <svg viewBox="0 0 640 360" aria-label="Макет: коммутатор">
+        <rect width="640" height="360" fill="#14110e"/>
+        <rect x="40" y="30" width="560" height="300" rx="6" fill="#2a2621" stroke="#4a4239"/>
+        <g id="jacks"></g>
+        <path d="M120 300C150 360 260 360 290 206" stroke="#c9362a" stroke-width="5" fill="none"/>
+        <path d="M200 300C230 350 420 350 470 128" stroke="#2f7f5a" stroke-width="5" fill="none"/>
+        <path d="M540 300C560 250 560 120 548 268" stroke="#e8b04a" stroke-width="5" fill="none" stroke-dasharray="2 0"/>
+        <text x="520" y="62" font-size="15" fill="#e8b04a" font-family="IBM Plex Mono,monospace">К-0</text>
+        <text x="60" y="60" font-size="14" fill="#9aa7a1" font-family="IBM Plex Mono,monospace">ПАРЫ 01–16</text>
+      </svg></div>
+      <div class="lab"><b>Коммутатор: «Он жетінші жұп»</b>Перетаскиваешь штекеры, чтобы проверить линии по журналу звонков. Шестнадцать пар подписаны, а семнадцатая с биркой «К-0» ведёт в подвал, который отключили в 1994 году.</div></div>
+    <div class="mk"><div class="fig">
+      <img class="cold" src="feed.jpg" alt="">
+      <svg viewBox="0 0 640 360" aria-label="Макет: сверка пломб">
+        <circle cx="300" cy="170" r="92" fill="#ebe5d6" stroke="#1d1b17" stroke-width="10"/>
+        <rect x="236" y="140" width="128" height="58" rx="6" fill="#b8352a"/>
+        <text x="300" y="181" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="30" fill="#fff">А-4471</text>
+        <path d="M368 238l70 70" stroke="#1d1b17" stroke-width="18" stroke-linecap="round"/>
+        <rect x="20" y="20" width="200" height="74" fill="rgba(235,229,214,.94)"/>
+        <g font-family="IBM Plex Mono,monospace" font-size="14" fill="#1d1b17"><text x="32" y="44">Журнал склада</text><text x="32" y="66">клетка: А-4471 ✓</text><text x="32" y="86" fill="#8a2216">подвал: А-4471 ?</text></g>
+      </svg></div>
+      <div class="lab"><b>Пломбы через лупу</b>Колесом мыши приближаешь пломбу и сверяешь номер с журналом. Две разные двери закрыты пломбами с одним номером. Ответы — «совпадает», «нарушена» или «двойник».</div></div>
+    <div class="mk"><div class="fig">
+      <img src="locker.jpg" alt="" style="filter:brightness(1.5) contrast(1.1)">
+      <svg viewBox="0 0 640 360" aria-label="Макет: шкаф">
+        <circle cx="320" cy="300" r="34" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="6"/>
+        <circle cx="320" cy="300" r="34" fill="none" stroke="#e5402e" stroke-width="6" stroke-dasharray="80 214" transform="rotate(-90 320 300)"/>
+        <text x="320" y="305" text-anchor="middle" font-size="13" fill="#e6ebe8" font-family="IBM Plex Sans,sans-serif">ЛКМ</text>
+        <text x="320" y="56" text-anchor="middle" font-size="16" fill="#e6ebe8" font-family="IBM Plex Sans,sans-serif">[Қадам. Тағы бір қадам. Эхосы жоқ.]</text>
+      </svg></div>
+      <div class="lab"><b>Шкаф: задержать дыхание</b>Пока держишь левую кнопку мыши, дыхание задержано и тратится «Тыныс». Отпустишь рано — он услышит вдох. Будешь держать слишком долго — героиня всё равно сорвётся на шумный вдох. Отпускать нужно в паузах между его шагами.</div></div>
+  </div>
+  <div class="tasks" id="tasklist"></div>
+</div></section>
+
+<section class="band" id="rules"><div class="in two">
+  <div>
+    <div class="sheet">
+      <h3>Бұйрық № 17</h3>
+      <div class="hd">«Пост 17» нысанының түнгі ауысым ережелері</div>
+      <ol id="sheet"></ol>
+      <div class="r11">11. Бұл бұйрықта он ереже болуы керек. Біреуін мен жазған жоқпын. — А.</div>
+    </div>
+  </div>
+  <div>
+    <h2>Десять правил, и все проверяются</h2>
+    <p class="lead">Правило 10 напечатано на другой машинке. Это заметно уже в первой главе, но поймёшь, что это значит, только в шестой.</p>
+    <div class="scroll"><table class="rt"><thead><tr><th>№</th><th>Смысл</th><th>Где игра это проверяет</th></tr></thead><tbody id="rtab"></tbody></table></div>
+  </div>
+</div></section>
+
+<section class="band" id="cases" style="background:#0f1513"><div class="in">
+  <h2>Шесть расследований</h2>
+  <p class="lead">В каждом деле три улики. Когда собраны все три, открывается итоговый вопрос. Ошибёшься — игра не наказывает, но подсказывает, какую улику перечитать. Все шесть закрытых дел открывают истинную концовку.</p>
+  <div class="cases" id="caselist"></div>
+</div></section>
+
+<section class="band" id="threat"><div class="in two">
+  <div>
+    <h2>Ауысымшы: как он охотится</h2>
+    <p>Он не видит, а идёт к последнему громкому звуку. Его можно увидеть только через камеры, на остальных кадрах он почти не попадает в объектив. Вживую он появляется за игру не больше пяти раз, и каждый раз меньше чем на две секунды.</p>
+    <p>Каждое действие игрока шумит. Ниже — радиус, на котором он это услышит.</p>
+    <div class="noise" id="noise"></div>
+  </div>
+  <div>
+    <h3>Финал «Соңғы сағат»: новый баланс</h3>
+    <p class="mute">Сейчас можно выиграть, просто глядя в камеру, — это исправлено. Камера на него больше не останавливает его, а только замедляет.</p>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Параметр</th><th>Было</th><th>Станет</th></tr></thead><tbody>
+      <tr><td>Длительность эпизода</td><td class="num">150 с</td><td class="num">240 с</td></tr>
+      <tr><td>Взгляд в камеру</td><td>замораживает</td><td>замедляет в 2 раза</td></tr>
+      <tr><td>Расход: база / камера / дверь</td><td class="num">0,22 / 0,32 / 0,55</td><td class="num">0,12 / 0,30 / 0,90</td></tr>
+      <tr><td>Камера включена весь эпизод</td><td class="num">81 из 100 — победа</td><td class="num">101 из 100 — не хватит</td></tr>
+      <tr><td>Ответ по рации</td><td>1 / 2 (совпадают с камерами)</td><td>Y — номер поста, N — имя</td></tr>
+      <tr><td>05:30</td><td>—</td><td>на камере 1 «ты» внутри комнаты</td></tr>
+    </tbody></table></div>
+    <h3 style="margin-top:26px">Цена поимки</h3>
+    <p class="mute">Автосохранение после каждого шага остаётся, как требует ТЗ. Но каждая поимка оставляет в журнале строку твоим почерком: «күзетші ұсталды, ауысым жалғасады». А в финале он стартует на одну комнату ближе.</p>
+  </div>
+</div></section>
+
+<section class="band" id="endings" style="background:#0f1513"><div class="in">
+  <h2>Три концовки</h2>
+  <p class="lead">Концовку выбирает игрок в шаге 36, у выхода из здания. Но на выбор влияет вся ночь: если хоть раз назвала имя, остаётся только одна дорога.</p>
+  <div class="ends">
+    <div class="end"><div class="fig"><img class="cold" src="double.jpg" alt=""><div class="over" style="background:rgba(143,224,191,.08)"></div><div class="stamp">КАМ 1 · 06:03</div><div class="title">Қалыпты ауысым</div></div>
+      <div class="body"><div class="cond">Условие: «сдать смену» по правилу 10</div><b>Обычная смена.</b> Утро, снег, автобус в 06:10, ты уезжаешь домой. Последний кадр — запись камеры 1 в 06:03: у пульта сидит охранница и пишет твоим почерком «06:00 — ауысымды қабылдадым». Кто из вас уехал, игра не говорит.</div></div>
+    <div class="end"><div class="fig"><img src="corridor.jpg" alt="" style="filter:saturate(.4) contrast(1.2) brightness(.6)"><div class="over" style="background:rgba(229,64,46,.32);mix-blend-mode:multiply"></div><div class="over" style="background:radial-gradient(circle at 50% 55%,transparent 20%,rgba(60,0,0,.7))"></div><div class="stamp">05:59</div><div class="title">Хаттаманы бұзу</div></div>
+      <div class="body"><div class="cond">Условие: назвать имя и открыть Камеру-0 (или назвать имя по рации раньше)</div><b>Нарушение протокола.</b> Дверь Камеры-0 открыта, Алия выходит в утро и не оборачивается. Дана остаётся вместо неё. Следующей ночью новая охранница читает «Бұйрық № 17», и в нём уже двенадцать правил. Двенадцатое написано почерком Даны.</div></div>
+    <div class="end"><div class="fig"><img src="hero.jpg" alt="" style="filter:grayscale(1) brightness(1.6) contrast(.7)"><div class="over" style="background:rgba(255,255,255,.35)"></div><div class="stamp" style="color:#222">06:00</div><div class="title" style="color:#111;text-shadow:none">Соңғы ауысым</div></div>
+      <div class="body"><div class="cond">Условие: 6 дел закрыто, имя вырезано из плёнки, ни разу не названо своё</div><b>Последняя смена.</b> Дана отвечает «Ауысым жоқ. Пост жабылды». Эху некого сменять, и оно распадается в шум. Вентилятор останавливается, и впервые за тридцать лет ничего не происходит. На остановке звонит телефон, в трубке тишина. Дана не говорит первой.</div></div>
+  </div>
+</div></section>
+
+<section class="band" id="look"><div class="in">
+  <h2>Как это будет выглядеть</h2>
+  <p class="lead">По ТЗ остаются Low Poly для здания и PBR для предметов. Чтобы они не смотрелись как два разных проекта, их объединяют свет, плотная расстановка предметов и общая обработка кадра.</p>
+  <div class="ba">
+    <figure><img src="guard.jpg" alt="Комната охраны сейчас"><figcaption>Сейчас: ровный тёплый свет, пусто, видно каждый угол</figcaption></figure>
+    <figure><img class="cold" src="guard.jpg" alt="Комната охраны в целевой палитре"><div class="vig"></div><div class="grain"></div><figcaption>Цель: холодный фон, тёплое пятно лампы, тёмные углы</figcaption></figure>
+  </div>
+  <p class="note">Правый кадр — тот же скриншот с цветокоррекцией. Дополнительные предметы и декали, которые будут в игре, на нём не показаны.</p>
+  <div class="sw">
+    <div style="--c:#e8b04a"><i></i><span>Күзет бөлмесі — тёплая лампа</span></div>
+    <div style="--c:#cfe6d9"><i></i><span>Коридор — лампы дневного света</span></div>
+    <div style="--c:#8fe0bf"><i></i><span>Камеры — люминофор</span></div>
+    <div style="--c:#e07a3a"><i></i><span>Щитовая — натрий в клетках</span></div>
+    <div style="--c:#e5402e"><i></i><span>Авария и подвал</span></div>
+  </div>
+  <div class="lists">
+    <div><h3>Детализация</h3><ul>
+      <li>В каждой комнате 30–60 предметов: мусор, бумаги, провода, кружки, личные вещи Алии</li>
+      <li>Декали: подтёки, плакаты и таблички на казахском, следы обуви, номера дверей</li>
+      <li>Главные предметы делаются в Blender вручную: магнитофон, пульт, коммутатор, пишущая машинка, вентилятор, шкаф</li>
+      <li>Остальное — Poly Haven (CC0) и текстуры ambientCG (CC0)</li>
+    </ul></div>
+    <div><h3>Убираем с экрана</h3><ul>
+      <li>Метры до цели и стрелку</li>
+      <li>Постоянную полосу с подсказками клавиш (она остаётся только на первые 2 минуты)</li>
+      <li>Плашку с целью: цель теперь в журнале (J)</li>
+      <li>Шкалу страха: эффект только после события</li>
+    </ul></div>
+    <div><h3>Обработка кадра</h3><ul>
+      <li>Рендер на 75% разрешения с мягким увеличением</li>
+      <li>Зерно плёнки, виньетка, лёгкая хроматическая аберрация</li>
+      <li>Туман по глубине в коридорах</li>
+      <li>Камеры наблюдения: 384×240, люминофор, строчная развёртка</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band" id="tz" style="background:#0f1513"><div class="in">
+  <h2>Соответствие утверждённому ТЗ</h2>
+  <p class="lead">Утверждённое ТЗ не меняется ни в одном пункте. Всё, что описано выше, укладывается в него.</p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Пункт ТЗ</th><th>Как выполнено</th></tr></thead><tbody id="tzrows"></tbody></table></div>
+</div></section>
+
+<footer>«Соңғы ауысым» — концепт-документ курсового проекта. Кадры взяты из текущей сборки LastShift (Panda3D). Цветокоррекция, интерфейс поверх кадров и схемы — макет будущей версии.</footer>
+
+<script>
+{
+const C=[
+ {t:"23:40",kz:"Постты қабылдау",ru:"Приём поста",min:4,c:"#3f6b5c",q:"Автобус кетті. Келесісі — 06:10.",img:"guard.jpg",cap:"Комната охраны: стул повернут к камере, но об этом пока никто не говорит",s:[
+  ["Т","Войти через рольставню. Она <em>сама опускается за спиной</em>. Обучение движению и фонарю."],
+  ["Қ","Прочитать «Бұйрық № 17» на столе. Правило 10 напечатано другим шрифтом.","Опись поста"],
+  ["Ш","Рация, Орталық: «Ауысымды қабылдадыңыз ба?» Если назвать имя, диспетчер долго молчит, а потом говорит: «Атыңызды айтпаңыз. Ешқашан.»"],
+  ["Ш","Журнал: последняя запись Алии обрывается на слове «Шкафқа…». Расписаться за приём смены.","Журнал"]]},
+ {t:"23:48",kz:"Бақылау аралауы",ru:"Контрольный обход",min:6,c:"#4d7a69",q:"Барлығын есте сақта. Кейін салыстырасың.",img:"feed.jpg",cap:"Эталонный кадр склада в 23:40. Позже его будут сравнивать с этим",s:[
+  ["Т","Снять эталонные кадры четырёх камер.","Эталоны камер"],
+  ["Т","Табель в коридоре: сегодня отмечена только ты, 23:40."],
+  ["Т","Склад: номер пломбы на клетке — А-4471.","Пломбы"],
+  ["Т","Щитовая: снять показания счётчиков. На бирке жёлтого рычага карандашом: «А. 30.11»."],
+  ["Т","Подвал: гул вентилятора. Дверь Камеры-0 опломбирована пломбой <em>А-4471</em>."],
+  ["Қ","Снять ленту самописца датчика: 0 проходов.","Самописец"]]},
+ {t:"00:36",kz:"Нөлдік өту",ru:"Нулевой проход",min:5,c:"#6b7f52",q:"Датчик ешкімді көрмеді.",img:"feed.jpg",cap:"Камера 2: на складе стоит человек лицом к стене",s:[
+  ["Т","Камера 2: на складе стоит человек лицом к стене."],
+  ["Т","Сравнить кадр с эталоном и отметить, что изменилось.","Найди отличия"],
+  ["Т","Лента датчика: 0. Правило 3 — верь датчику."],
+  ["Ш","Записать в журнал «адам жоқ» или вызвать Орталық."],
+  ["Т","Плановый обход склада. Шагов слышно <em>на один больше, чем твоих</em>. В коробке реестр пломб 1994 года. Дело 1 закрыто."]]},
+ {t:"01:17",kz:"Бөтен желі",ru:"Чужая линия",min:6,c:"#8a7a3e",q:"01:00-ден кейін бірінші болып сөйлеме.",img:"emergency.jpg",cap:"Лампы гаснут одна за другой — в твою сторону",s:[
+  ["Т","Звонит внутренний телефон. В трубке дыхание, потом: «Атыңды айтшы…»"],
+  ["Ш","Молча положить трубку или ответить. Свет в коридоре гаснет лампа за лампой."],
+  ["Ш","Щит: включить автоматы. Голос в трубке шепчет: «Сарысын көтер». Если поднять жёлтый рычаг, на секунду замолкает вентилятор.","Электрощит"],
+  ["Т","Коммутатор: 16 пар подписаны, 17-я — «К-0».","Коммутатор"],
+  ["Қ","Журнал звонков: звонок из «К-0» в 01:17 — сегодня и 30.11. Дело 3 закрыто."]]},
+ {t:"02:43",kz:"Кері байланыс",ru:"Обратная связь",min:8,c:"#a8612f",q:"Желдеткіш тоқтаса — шкафқа.",img:"basement.jpg",cap:"Подвал: вентилятор пока гудит",s:[
+  ["Т","Рация, голос Алии: «Мен жертөледемін. Таспаны тап. Атыңды айтпа.»"],
+  ["Т","Спуститься в подвал. У двери Камеры-0 стоит магнитофон."],
+  ["Т","Найти фрагмент по форме волны. На четвёртом прослушивании плёнка отвечает тебе.","Магнитофон"],
+  ["Т","<em>Погоня.</em> Вентилятор останавливается. Укрыться в шкафу и задерживать дыхание или бежать вверх по пандусу.","Шкаф"],
+  ["Қ","На плёнке: «Пост он жеті… [удар] …Менің атым Алия.» Дело 4 закрыто."],
+  ["Ш","Вырезать имя Алии из плёнки или оставить. Без этого истинная концовка закрыта.","Монтаж плёнки"]]},
+ {t:"04:12",kz:"Көшірме",ru:"Копия",min:6,c:"#b8452f",q:"Сен жалғыз емессің.",img:"double.jpg",cap:"Камера 1: ты сидишь у пульта. Не оборачивайся",s:[
+  ["Қ","Табель: вторая отметка «Дана», 23:39, чужим почерком.","Сличение почерка"],
+  ["Т","Камера 1: ты у пульта, та ты медленно поворачивается к объективу. <em>Правило 8: не оборачивайся 20 секунд.</em>"],
+  ["Т","Сеть отключается, загорается аварийный свет. Настоящий Орталық: «Сіз 01:17-ден бері байланысқа шықпадыңыз».","Аварийный щит"],
+  ["Қ","Журнал: запись твоим почерком «04:12», хотя на часах 04:11. Ниже нужно написать «Тексерілді». Дело 5 закрыто."],
+  ["Қ","По буквам появляется правило 11. В архиве подлинный приказ 1994 года. Дело 6 закрыто.","Две машинки"]]},
+ {t:"05:00",kz:"Соңғы сағат",ru:"Последний час",min:5,c:"#d0402f",q:"Ол жертөледен шықты.",img:"lasthour.jpg",cap:"Дверь охраны. Резерв питания тает",s:[
+  ["Т","Резерв питания — 100. Он выходит из Камеры-0.","Пульт финала"],
+  ["Ш","Рация дважды: в 05:20 голосом Алии, в 05:45 — <em>твоим голосом</em>. Y — номер поста, N — имя."],
+  ["Т","Продержаться до 05:59: камеры, дверь, свет."]]},
+ {t:"05:59",kz:"Соңғы минут",ru:"Последняя минута",min:3,c:"#e5402e",q:"Ауысым кімдікі?",img:"hero.jpg",cap:"Бег к выходу, лампы гаснут за спиной",s:[
+  ["Т","Рольставня поднимается сама. Бежать к выходу, лампы гаснут за спиной."],
+  ["Ш","У выхода кто-то в твоей форме: «Ауысымды қабылдаймын». Сдать смену, назвать имя или ответить «Ауысым жоқ».","Последний выбор"],
+  ["Қ","Последняя запись в журнале и концовка."]]}];
+
+const tagc={"Т":"#8fe0bf","Қ":"#ebe5d6","Ш":"#e8b04a"};
+const start=0,mins=[0,8,56,97,183,272,320,379,380];
+document.getElementById("tl").innerHTML=C.map((c,i)=>{const w=Math.max(mins[i+1]-mins[i],4)/392*100;return `<div style="width:${w}%;background:${c.c}" title="${c.t} ${c.kz}">${w>6?i+1:""}</div>`}).join("");
+const total=C.reduce((a,c)=>a+c.min,0)+2;
+document.getElementById("budget").innerHTML=C.map((c,i)=>`<div class="brow"><span>${i+1}. ${c.kz}</span><i style="--w:${c.min/8*100}%"></i><b>${c.min} мин</b></div>`).join("")+`<div class="brow"><span>Карточки глав и концовка</span><i style="--w:25%"></i><b>2 мин</b></div><div class="brow total"><span>Итого</span><i style="--w:0%;background:none"></i><b>${total} мин</b></div>`;
+let n=0;
+document.getElementById("chapters").innerHTML=C.map((c,i)=>`<div class="ch"><div><div class="card"><div class="t">${c.t}</div><h3>${i+1}. ${c.kz}</h3><div class="ru">${c.ru} · ${c.s.length} ${c.s.length>4?"шагов":"шага"} · ~${c.min} мин</div><div class="q">«${c.q}»</div></div><div class="shot"><img class="${i>3?"":"grade"}" src="${c.img}" alt="" loading="lazy"><div class="cap">${c.cap}</div></div></div><ol class="steps">${c.s.map(s=>{n++;return `<li><span class="n">${n}</span><span class="tag" style="--c:${tagc[s[0]]}">${s[0]}</span><span>${s[1]}${s[2]?`<span class="task">▸ ${s[2]}</span>`:""}</span></li>`}).join("")}</ol></div>`).join("");
+
+const T=[
+ ["Опись поста","1 · 1,5 мин","Мышью разложить по лотку то, что положено иметь на посту: рацию, фонарь, журнал, ключи. Лишнее — в сторону. На всё 40 секунд.","Есть в v3 · Inventory"],
+ ["Журнал","все главы · 0,5 мин","Выбрать время и формулировку записи. Ответы берутся из того, что ты видела, а не из подсказки.","новое"],
+ ["Эталоны камер","2 · 1,5 мин","Выставить кадр каждой из четырёх камер и сохранить снимок в 23:40. Потом все сравнения идут с ним.","Есть в v3 · Cams"],
+ ["Пломбы","2 · 2 мин","Приблизить пломбу колесом мыши, сверить номер с журналом склада, вынести решение.","Есть в v3 · Seals"],
+ ["Самописец","2 · 1,5 мин","Протянуть бумажную ленту датчика и найти на ней пики проходов. Сегодня их ноль.","новое"],
+ ["Найди отличия","3 · 2 мин","Переключать «эфир» и «эталон» и кликнуть по трём отличиям. Одно из них — человек.","новое"],
+ ["Электрощит","4 · 2 мин","Включить автоматы в порядке, указанном на схеме на дверце. Жёлтый рычаг — соблазн, а не решение.","Есть в v3 · Panel"],
+ ["Коммутатор","4 · 2,5 мин","Соединить штекерами пары по журналу звонков и найти, откуда идёт сигнал.","новое"],
+ ["Магнитофон","5 · 3 мин","Перематывать колесом мыши, найти удар по форме волны. Не больше трёх прослушиваний.","Есть в v3 · Tape"],
+ ["Шкаф","5 · 1,5 мин","Удерживать ЛКМ, чтобы не дышать, и отпускать только между его шагами.","Есть в v3 · Closet, переделать"],
+ ["Монтаж плёнки","5 · 1 мин","Поставить две метки и вырезать фрагмент с именем. Это решение необратимо.","новое"],
+ ["Сличение почерка","6 · 1,5 мин","Сравнить буквы «Д», «а», «н» в табеле с твоей подписью из журнала.","новое"],
+ ["Две машинки","6 · 2 мин","Наложить подлинный приказ 1994 года на нынешний и через лупу найти правило с другим шрифтом.","новое"],
+ ["Пульт финала","7 · 4 мин","Камеры, дверь и резерв питания на одном экране. Нужно решать, на что потратить каждую единицу энергии.","Есть в v3 · Finale, ребаланс"]];
+document.getElementById("tasklist").innerHTML=T.map(t=>`<div class="tk"><h3>${t[0]}<small>гл. ${t[1]}</small></h3><p>${t[2]}</p><div class="m">${t[3]}</div></div>`).join("");
+
+const R=[
+ ["Әр оқиғаны журналға уақытымен жазыңыз. Өзіңіз жазбаған жолды өшірмеңіз — астына «Тексерілді» деп жазыңыз.","Записывай всё; чужую строку не стирай","Гл. 6, шаг 30"],
+ ["Ауысым басында пломбалардың нөмірін тексеріңіз. Нөмір сәйкес келмесе, есікті ашпаңыз.","Сверяй пломбы","Гл. 2–3, дело 1"],
+ ["Камера мен өту датчигі келіспесе, датчикке сеніңіз.","Верь датчику, а не камере","Гл. 3"],
+ ["Жертөледегі желдеткіш тоқтамауы тиіс. Тоқтаса — ең жақын шкафқа кіріп, ол қайта қосылғанша шықпаңыз.","Вентилятор встал — в шкаф","Гл. 5, погоня"],
+ ["Рацияға тек пост нөмірімен жауап беріңіз. Есіміңізді ешкімге айтпаңыз.","Только номер поста","Гл. 1 и 7"],
+ ["Ішкі телефон 01:00-ден кейін шырылдаса, бірінші болып сөйлемеңіз.","Не говори первой","Гл. 4"],
+ ["Электр қалқанындағы сары тұтқаны көтермеңіз.","Не трогай жёлтый рычаг","Гл. 4"],
+ ["Камерадан өзіңізді көрсеңіз, артыңызға бұрылмаңыз.","Не оборачивайся","Гл. 6"],
+ ["Магнитофондағы жазбаны үш реттен артық тыңдамаңыз.","Не больше трёх раз","Гл. 5"],
+ ["Ауысымды таңғы 06:00-де ауысымды қабылдаушыға тапсырыңыз.","Сдай смену принимающему — подделка","Гл. 6, гл. 8"]];
+document.getElementById("sheet").innerHTML=R.map((r,i)=>`<li${i==9?' class="fake"':""}>${r[0]}</li>`).join("");
+document.getElementById("rtab").innerHTML=R.map((r,i)=>`<tr><td>${i+1}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+const K=[
+ ["Пломбаның егізі","Гл. 2–3",["Пломба А-4471 на клетке склада","Та же А-4471 на двери Камеры-0","Реестр 1994: «А-4471 — Камера-0»"],"Какая пломба настоящая?","На Камере-0. Складская — копия: здесь вещи копируются."],
+ ["Артық қадамдар","Гл. 3–5",["На камере склада стоит человек","Датчик показывает 0 проходов","Из шкафа слышно: у его шагов нет эха"],"Кто ходил по складу?","Никто с телом. Ходил звук."],
+ ["Он жетінші жұп","Гл. 4",["Семнадцатая пара «К-0» на коммутаторе","Звонок из «К-0» в 01:17","Такой же звонок 30.11 в 01:17"],"Откуда звонили?","Из Камеры-0, отключённой в 1994 году."],
+ ["Соққыдан кейінгі сөз","Гл. 5",["Плёнка Алии: удар, потом голос","Запись в журнале 30.11, 03:12","Журнал Орталық: Алии в ту ночь не звонили"],"Почему пропала Алия?","Она назвала имя тому, кто не был диспетчером."],
+ ["Көшірме қағаздағы уақыт","Гл. 6",["В табеле «Дана», 23:39","Запись твоим почерком в 04:12, хотя сейчас 04:11","Копирка продавлена с обратной стороны"],"Кто это написал?","Ауысымшы. Он копирует тебя, чтобы принять твою смену."],
+ ["Қабылдау кадры","Гл. 2 и 6",["Эталон 23:40: в кресле уже кто-то сидит","Подлинный приказ 1994 года","Правило 10 напечатано другим шрифтом"],"Кому сдавать смену?","Никому. Правило 10 подделано."]];
+document.getElementById("caselist").innerHTML=K.map((k,i)=>`<div class="cs"><h3>${i+1}. ${k[0]}</h3><div class="ch2">${k[1]}</div><ol>${k[2].map(e=>`<li>${e}</li>`).join("")}</ol><div class="ans">${k[3]}<br><b>${k[4]}</b></div></div>`).join("");
+
+const N=[["Рольставня",20],["Бег",12],["Дверь, шкаф",8],["Клик пульта",5],["Фонарь (щелчок)",4],["Шаг",3],["Вдох при пустом «Тыныс»",2]];
+document.getElementById("noise").innerHTML=N.map(r=>`<div class="nrow"><span>${r[0]}</span><i style="--w:${r[1]/20*100}%"></i><b>${r[1]} м</b></div>`).join("");
+
+const Z=[
+ ["1. Охранница, первая ночная смена, «Пост 17», 10 правил, поиск причины пропажи Алии","Дана; «Бұйрық № 17»; дела 4–6 отвечают на вопрос об Алии"],
+ ["1. Боя нет: укрыться в шкафу или бежать; бег ограничен «Тыныс»","Он слышит, а не видит; «Тыныс» тратится и на бег, и на задержку дыхания"],
+ ["1. Финал: резерв питания, камеры, дверь, до 05:59","«Соңғы сағат» с новым балансом"],
+ ["2. Акустическая лаборатория; комната охраны, коридор, склад, щитовая, подвал","Все пять комнат, у каждой свой свет и ориентир; коридор с поворотами"],
+ ["2. Пульт на 4 камеры, рация, телефон, магнитофон, пломбы, датчик, шкаф, рольставня, фонарь, верхний и аварийный свет","Каждый предмет участвует в шаге сюжета или в задании"],
+ ["2. Low Poly + PBR","Объединяются светом, плотной расстановкой и обработкой кадра"],
+ ["3. 37 шагов: проверить, прочитать, решить","Шаги 1–37 с типами Т / Қ / Ш"],
+ ["3. 6 дел по 3 улики и итоговый вопрос","Раздел «Расследования»"],
+ ["3. Правила связаны с событиями; имя по рации приближает Ауысымшы","Таблица правил; шаги 3 и 33"],
+ ["3. Три концовки","«Қалыпты ауысым», «Хаттаманы бұзу», «Соңғы ауысым»"],
+ ["4. Покачивание камеры, дрожь, мигание, гаснущий коридор, аварийный свет, рольставня, 3D-звук, обесцвечивание, субтитры","Шаги 17, 24, 28, 29, 35; звук — основа механики"],
+ ["5. 8 глав с карточками, нарастание сложности, 30–60 минут","~45 минут; от обхода к погоне и финалу"],
+ ["5. Автосохранение после шага, повтор с контрольной точки","Остаётся; у поимки появляется цена в сюжете"],
+ ["6. Python, Panda3D, GLB/BAM, DirectGUI, GLSL, Audio3DManager, JSON, PyInstaller","Без новых технологий; сюжет, дела, задания и события хранятся в JSON"]];
+document.getElementById("tzrows").innerHTML=Z.map(z=>`<tr><td>${z[0]}</td><td>${z[1]}</td></tr>`).join("");
+
+const j=document.getElementById("jacks");
+let g="";for(let r=0;r<3;r++)for(let c=0;c<6;c++){const k=r*6+c;if(k>16)continue;const x=90+c*80,y=90+r*90;g+=`<circle cx="${x}" cy="${y+38}" r="13" fill="#0d0b09" stroke="${k==16?"#e8b04a":"#6b6157"}" stroke-width="3"/><text x="${x}" y="${y+8}" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="13" fill="${k==16?"#e8b04a":"#cfc6b8"}">${k==16?"17":String(k+1).padStart(2,"0")}</text>`}
+j.innerHTML=g;
+
+let d="M80 322",s=7;for(let x=80;x<=560;x+=3){s=s*16807%2147483647;const amp=(x>372&&x<408)?18:(x>300&&x<330?16:4+(s%7));d+=` L${x} ${322+((x/3)%2?1:-1)*amp*((s%100)/100)}`}
+document.getElementById("wv").setAttribute("d",d);
+}
+</script>
+</body>
+</html>

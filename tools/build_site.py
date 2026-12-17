@@ -12,6 +12,7 @@ Poly Haven, их расставляет world.py по data/props.json.
 Запуск: python tools/build_site.py (нужны Pillow и numpy).
 """
 import io
+import sys
 import json
 import math
 import random
@@ -23,7 +24,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets"
 OUT.mkdir(exist_ok=True)
-layout = json.loads((ROOT / "data/site.json").read_text("utf-8"))
+sys.path.insert(0, str(ROOT))
+import squeeze as SQ
+# Исходная планировка (tools/site_src.json). data/site.json получается из неё после сжатия комнат (squeeze.py).
+layout = json.loads((ROOT / "tools/site_src.json").read_text("utf-8"))
 rng = random.Random(1704)
 positions, normals, colors, uvs = [], [], [], []
 blockers, labels, lights = [], [], []
@@ -47,16 +51,25 @@ def floor(x, y):
     return -min(2.7, max(0, (y-2)*.45)) if 15 <= x <= 23 and y > 2 else 0
 
 
+# Высота потолка по помещениям. Раньше везде было 4,12 м: залы казались огромными.
+CEIL = {"C": 3.0, "G": 3.0, "E": 3.0, "W": 3.6}
+TOP = [3.0]           # высота стен текущего помещения
+T_HEAD = 3.1          # высота подвала над полом (потолок идёт вдоль пандуса)
+
+
 def albedo(color):
     """Цвет материала без освещения: свет добавит шейдер."""
     return tuple(max(0, min(1, c)) for c in color)
 
 
 def face(a,b,c,d, col, glow=False, surface=0):
+    a,b,c,d = SQ.sq_face([a,b,c,d])
     ux,uy,uz = (b[i]-a[i] for i in range(3))
     vx,vy,vz = (d[i]-a[i] for i in range(3))
     n = (uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx)
     length = math.hypot(*n)
+    if length < 1e-9:      # грань схлопнулась внутри вырезанной полосы
+        return
     normal = tuple(v/length for v in n)
     w,h = math.hypot(ux,uy,uz), math.hypot(vx,vy,vz)
     if glow and surface == 0:
@@ -103,6 +116,7 @@ def barrel(x,y,z,r,h,col,axis="z",n=12):
             a,b=point(t,level,r),point(u,level,r)
             if rev: a,b=b,a
             center=point(t,level,0)
+            center,a,b = SQ.sq_face([center,a,b])
             axis_normal={"x":(1,0,0),"y":(0,1,0),"z":(0,0,1)}[axis]
             normal=tuple(-v if rev else v for v in axis_normal)
             for p,uv in zip((center,a,b),((.5,.5),(0,0),(1,0))):
@@ -126,8 +140,9 @@ def fixture(x,y,z):
         box(x,y+offset,z-.17,1.78,.075,.06,white,glow=True)
 
 
-for x in (-18,-10,-2,6,14,21): lamp(x,0,3.7,(.42,.75,.72))
-for x,y,z,t in [(-16,10,3.6,(1.1,.83,.48)),(-12,5,3.6,(.36,.65,.68)),(-3,12,4,(.4,.74,.87)),(8,15,4,(1,.69,.25)),(3,5,4,(.62,.78,.66)),(-3,-10,3.7,(1,.56,.28)),(2,-5,3.7,(.35,.68,.7)),(20,14,.8,(.90,.39,.22)),(19,5,3,(.29,.63,.70))]: lamp(x,y,z,t)
+# Лампы коридора горят неровно: одна почти умерла, одна тусклая — между ними тёмные провалы.
+for x,k in ((-18,1),(-10,.65),(-2,1),(6,.18),(14,.8),(21,.45)): lamp(x,0,2.72,(.42*k,.75*k,.72*k))
+for x,y,z,t in [(-16,10,2.85,(1.1,.83,.48)),(-12,5,2.85,(.36,.65,.68)),(-3,12,3.3,(.4,.74,.87)),(8,15,3.3,(1,.69,.25)),(3,5,3.3,(.62,.78,.66)),(-3,-10,2.72,(1,.56,.28)),(2,-5,2.72,(.35,.68,.7)),(20,14,-.2,(.90,.39,.22)),(19,5,1.45,(.29,.63,.70))]: lamp(x,y,z,t)
 
 # Floors are slab tiles so the sloping maintenance access and seams are visible.
 def slab(x0,x1,y0,y1,zone):
@@ -138,13 +153,13 @@ def slab(x0,x1,y0,y1,zone):
             ya=y0+j*(y1-y0)/ny; yb=y0+(j+1)*(y1-y0)/ny
             a,b=(floor((xa+xb)/2,ya),floor((xa+xb)/2,yb)) if zone=="T" else (0,0)
             face((xa,ya,a),(xb,ya,a),(xb,yb,b),(xa,yb,b),tuple(v*rng.uniform(.94,1.05) for v in (.35,.38,.36)),surface=2)
-    if zone!="T": box((x0+x1)/2,(y0+y1)/2,4.12,x1-x0,y1-y0,.15,(.52,.53,.5),surface=CEILING)
+    if zone!="T": box((x0+x1)/2,(y0+y1)/2,CEIL[zone],x1-x0,y1-y0,.15,(.52,.53,.5),surface=CEILING)
 
 
 def wall(x0,x1,y0,y1,z=0):
     x,y=(x0+x1)/2,(y0+y1)/2
     w,d=max(.17,x1-x0),max(.17,y1-y0)
-    box(x,y,z,w,d,4.28-z,cream,surface=1)
+    box(x,y,z,w,d,TOP[0]-z+.1,cream,surface=1)
     box(x,y,z,w+.035,d+.035,1.12,mint,surface=1)
     box(x,y,z+1.12,w+.05,d+.05,.065,rust)
     box(x,y,z,w+.065,d+.065,.13,black)
@@ -156,28 +171,35 @@ for y,openings in [(2,[-15,3,19]),(-2,[-2])]:
     left=-22
     for door in openings:
         wall(left,door-1.15,y,y)
-        for x in [door-1.22,door+1.22]: box(x,y,0,.16,.36,3,mint)
-        box(door,y,2.87,2.55,.36,1.3,steel)
+        for x in [door-1.22,door+1.22]: box(x,y,0,.16,.36,2.4,mint)
+        box(door,y,2.35,2.55,.36,.65,steel)
         left=door+1.15
     wall(left,23,y,y)
 for key,title,x0,x1,y0,y1,door,side in layout["rooms"]:
     slab(x0,x1,y0,y1,key)
+    TOP[0] = 3.1 if key == "T" else CEIL[key]
     z=-2.7 if key=="T" else 0
     wall(x0,x0,y0,y1,z);wall(x1,x1,y0,y1,z)
     far=y1 if side=="north" else y0
     wall(x0,x1,far,far,z)
     if key=="T":
-        box(19,11,3.85,8,18,.25,steel)
+        for y in range(2,20):          # потолок подвала идёт вдоль пандуса, а не висит на 6 м
+            za, zb = floor(19, y) + T_HEAD, floor(19, y + 1) + T_HEAD
+            pts = [(15, y, za), (23, y, za), (23, y + 1, zb), (15, y + 1, zb)]
+            face(*pts, (.36, .37, .35), surface=CEILING)
+            face(*pts[::-1], (.36, .37, .35), surface=CEILING)
         for y in range(3,9):
             z0=floor(19,y)+.023
             box(19,y,z0,2.8,.065,.035,yellow)
     boundary=2 if side=="north" else -2
-    sign(key+"   /   "+title.upper(),door,boundary+(-.21 if side=="north" else .21),3.07,.23,0 if side=="north" else 180)
+    sign(key+"   /   "+title.upper(),door,boundary+(-.21 if side=="north" else .21),2.5,.2,0 if side=="north" else 180)
+box(3,2,3.0,18.2,.17,.7,cream,surface=1)    # стена склада выше коридорного потолка
+
 # Корпуса светильников — модели Poly Haven (data/props.json).
 for y,z,r in [(-1.52,3.34,.13),(-1.25,3.52,.085),(1.58,3.6,.10)]:
     pass   # трубы коридора — модели (data/props.json)
 for x in range(-20,22,3):
-    box(x,0,4.0,.16,3.95,.12,steel)
+    box(x,0,2.87,.16,3.95,.12,steel)
     for side in (-1,1): box(x,side*1.55,.012,2.85,.047,.012,yellow)
 
 def desk(x,y,w,d,z=0):
@@ -198,7 +220,7 @@ def sheet(x,y,z):
 
 # Стол охраны, мониторы, стулья, рация — модели (data/props.json); здесь только столик рации.
 for x in [-20,-18.5]:cabinet(x,12.4,0)
-sign("ДЕЖУРНАЯ ЧАСТЬ",-15.6,12.78,3.82,.16)
+sign("ДЕЖУРНАЯ ЧАСТЬ",-15.6,12.78,2.83,.13)
 # Section B has banded packages and stencilled aisle numbers.
 for x in (-2.8,7.7):
     for y in (7.3,15.9):
@@ -215,13 +237,13 @@ for x in (-2.8,7.7):
         sign("Б  /  04" if x>0 else "А  /  02",x,y-.76,2.52,.12)
 box(-.5,3.55,0,.38,.35,1.64,steel,True);box(-.5,3.36,1.34,.25,.03,.14,red,surface=SENSOR_LED)
 sign("04",9.6,18.84,1.9,1.3)
-sign("СЕКЦИЯ  Б",2.7,18.74,3.77,.19)
+sign("СЕКЦИЯ  Б",2.7,18.74,3.12,.17)
 for x in [-5.45,11.38]:
     for y in (4,10,17.5):
-        box(x,y,0,.44,.55,4.03,steel,True)
+        box(x,y,0,.44,.55,3.5,steel,True)
         for j in range(4):box(x,y,.19+j*.27,.46,.57,.12,yellow)
 for y in (4.8,11.1,17.7):
-    box(3,y,3.86,17.6,.19,.24,steel)
+    box(3,y,3.32,17.6,.19,.2,steel)
 for x in (1.64,4.36):
     box(x,10.45,.012,.08,15.6,.015,yellow)
 for y in (4.5,10.7,17.6):
@@ -239,7 +261,7 @@ for x in [-5.0,-3.7,-2.4,-1.1]:
     sign("Р-04",x,-11.63,2.15,.18,180)
 box(2.5,-8.1,.79,.95,.5,.43,steel)   # самописец на столе-модели
 box(-6.55,-6.1,0,.84,.37,1.68,steel,True);sheet(-6.55,-6.1,1.69)
-for x in (-6.7,-6.25): barrel(x,-13.4,2.9,.17,10.8,rust,"y")
+for x in (-6.7,-6.25): barrel(x,-13.4,2.62,.17,10.8,rust,"y")
 for x in (16.35,17,17.65):
     barrel(x,13.5,-2.7,.46,2.3,mint)
     barrel(x,13.5,-.4,.26,.38,steel)
@@ -256,9 +278,9 @@ for i in range(6):
 sign("ТАБЕЛЬ   /   17",9.6,-1.70,2.11,.16,180)
 box(-21.83,0,.02,.19,2.35,2.83,steel)
 box(-21.66,0,1.12,.11,1.8,.12,yellow)
-sign("ВЫХОД",-21.68,0,3,.30,90)
+sign("ВЫХОД",-21.68,0,2.5,.26,90)
 # Pressed steel window casements. Glass and the distant yard are drawn at runtime.
-for wx,wy,wz,width,height,panes in [(-15.6,12.76,2.65,5.1,1.62,4),(3.0,18.77,2.41,6.9,2.15,5)]:
+for wx,wy,wz,width,height,panes in [(-15.6,12.76,2.05,5.1,1.3,4),(3.0,18.77,2.41,6.9,2.15,5)]:
     for edge in (-1,1):
         box(wx,wy,wz+edge*height/2-.056,width+.18,.17,.112,steel)
     for j in range(panes+1):
@@ -310,10 +332,10 @@ def emergency_lamp(x, y, z, facing):
 
 
 for door_x, wall_y, facing in ((-15, 1.76, (0, -1)), (3, 1.76, (0, -1)), (19, 1.76, (0, -1)), (-2, -1.76, (0, 1))):
-    emergency_lamp(door_x, wall_y, 3.62, facing)
-emergency_lamp(-21.84, 0, 3.55, (1, 0))      # над выходом
-emergency_lamp(-5.84, 12, 3.45, (1, 0))      # склад, западная стена
-emergency_lamp(4.84, -8, 3.3, (-1, 0))       # щитовая, восточная стена
+    emergency_lamp(door_x, wall_y, 2.78, facing)
+emergency_lamp(-21.84, 0, 2.78, (1, 0))      # над выходом
+emergency_lamp(-5.84, 12, 3.1, (1, 0))      # склад, западная стена
+emergency_lamp(4.84, -8, 2.7, (-1, 0))       # щитовая, восточная стена
 emergency_lamp(22.84, 14, .7, (-1, 0))       # подвал
 
 
@@ -365,9 +387,9 @@ for i in range(7):
 for i in range(3):
     barrel(2.9 + i * .5, -12.6, 1.5, .07, .32, cream)
 sign("ОПАСНО   /   380 В", 3.4, -12.04, 1.32, .1, 180, (.93, .55, .2))
-box(-1.5, -3.25, 3.35, 12.5, .5, .06, steel)                          # кабельный лоток
+box(-1.5, -3.25, 2.75, 12.5, .5, .06, steel)                          # кабельный лоток
 for k in range(4):
-    barrel(-7.7, -3.38 + k * .09, 3.44, .035, 12.4, (.08, .09, .09), "x")
+    barrel(-7.7, -3.38 + k * .09, 2.84, .035, 12.4, (.08, .09, .09), "x")
 box(4.74, -5.0, .95, .16, 1.7, 1.15, (.25, .33, .32))                 # щиток на стене
 for i in range(5):
     for k, col in enumerate((mint, yellow, red)):
@@ -395,6 +417,541 @@ for a in (-.7, .7):
 barrel(-9.0, -1.72, 0, .17, .55, steel)
 blockers.append([-9.2, -8.8, -1.92, -1.52])
 
+# --- Версия 3.0: тесные, обжитые помещения ------------------------------------
+# Комнаты не двигаются (на координатах держатся камеры, сюжет и погони), но
+# становятся меньше на глаз: подвесной потолок в караулке, пожарные перегородки
+# в коридоре, клетка в щитовой, ряды стеллажей на складе, хлам и трубы.
+# Каждый предмет проверяется: он не должен перекрыть точку осмотра, маршрут
+# фигуры или уже стоящую мебель (иначе пропускается и печатается в консоль).
+drng = random.Random(3003)
+_props = json.loads((ROOT / "data/props.json").read_text("utf-8"))["props"]
+_taken = [list(p["block"]) for p in _props if "block" in p]
+_keep_clear = [(v[1], v[2], .95) for v in layout["stations"].values()]
+_keep_clear += [(-15.6, 8.45, .8), (4.5, 10.3, .9), (-3.5, -9.6, .8), (18.5, 11, .8)]   # фигура на камерах
+_keep_clear += [(18.6, 14.6, .7), (19.6, 10.6, .7), (21.35, 8.95, .7), (20.2, 12.4, .7), (18.8, 19.2, .7)]
+_keep_clear += [(-20.6, .15, 1.0)]                                                     # старт
+skipped = []
+
+
+def free(x0, x1, y0, y1, name=""):
+    """Можно ли занять прямоугольник: не задевает мебель, точки осмотра и маршруты."""
+    for xa, xb, ya, yb in blockers + _taken:
+        if x0 < xb and xa < x1 and y0 < yb and ya < y1:
+            skipped.append((name, "мебель"))
+            return False
+    for cx, cy, r in _keep_clear:
+        if x0 - r < cx < x1 + r and y0 - r < cy < y1 + r:
+            skipped.append((name, "точка"))
+            return False
+    return True
+
+
+def solid(x0, x1, y0, y1):
+    blockers.append([x0, x1, y0, y1])
+    shadow_boxes.append((x0, x1, y0, y1, 0, 1.2))
+
+
+def ceiling_tiles(x0, x1, y0, y1, z, missing=.05, hanging=()):
+    """Подвесной потолок «Армстронг» 0,6 м: плитки, профили, выпавшие плитки."""
+    nx, ny = int((x1 - x0) / .6), int((y1 - y0) / .6)
+    sx, sy = (x1 - x0) / nx, (y1 - y0) / ny
+    tone = (.60, .60, .56)
+    for i in range(nx):
+        for j in range(ny):
+            cx, cy = x0 + (i + .5) * sx, y0 + (j + .5) * sy
+            if (i, j) in hanging:
+                continue
+            if drng.random() < missing:
+                continue
+            stain = drng.random()
+            col = tuple(v * (.72 if stain < .08 else drng.uniform(.93, 1.02)) for v in tone)
+            box(cx, cy, z, sx - .025, sy - .025, .03, col, surface=CEILING)
+    for i in range(nx + 1):
+        box(x0 + i * sx, (y0 + y1) / 2, z - .012, .028, y1 - y0, .02, (.75, .75, .72))
+    for j in range(ny + 1):
+        box((x0 + x1) / 2, y0 + j * sy, z - .012, x1 - x0, .028, .02, (.75, .75, .72))
+    for (i, j) in hanging:        # плитка висит на одном углу
+        cx, cy = x0 + (i + .5) * sx, y0 + (j + .5) * sy
+        a = (cx - sx / 2, cy - sy / 2, z)
+        b = (cx + sx / 2, cy - sy / 2, z - .42)
+        c = (cx + sx / 2, cy + sy / 2, z - .55)
+        d = (cx - sx / 2, cy + sy / 2, z - .1)
+        face(a, b, c, d, (.5, .5, .46), surface=CEILING)
+        face(d, c, b, a, (.5, .5, .46), surface=CEILING)
+
+
+def papers(x0, x1, y0, y1, n, z=.006):
+    """Листы, конверты и бланки на полу."""
+    for _ in range(n):
+        x, y = drng.uniform(x0, x1), drng.uniform(y0, y1)
+        w, d = drng.choice([(.21, .3), (.3, .21), (.16, .23), (.25, .35)])
+        box(x, y, z, w, d, .003, tuple(v * drng.uniform(.75, 1) for v in paper))
+
+
+def crate_stack(x, y, n, name="ящики"):
+    w = .62
+    if not free(x - w / 2, x + w / 2, y - w / 2, y + w / 2, name):
+        return
+    z = 0
+    for k in range(n):
+        size = drng.uniform(.48, .6)
+        h = drng.uniform(.34, .5)
+        box(x + drng.uniform(-.05, .05), y + drng.uniform(-.05, .05), floor(x, y) + z, size, size * drng.uniform(.8, 1), h,
+            drng.choice([(.56, .44, .29), (.63, .53, .37), (.48, .40, .27)]), surface=4)
+        box(x, y - size * .45, floor(x, y) + z + h * .35, .22, .01, .12, paper)
+        z += h
+    solid(x - w / 2, x + w / 2, y - w / 2, y + w / 2)
+
+
+def simple_chair(x, y, heading, col=(.18, .22, .2), stack=1):
+    c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+    for k in range(stack):
+        z = k * .1
+        box(x, y, .44 + z, .44, .42, .04, col)
+        bx, by = x - s * .2, y - c * .2
+        box(bx, by, .46 + z, .44 if abs(c) > .5 else .04, .04 if abs(c) > .5 else .44, .42, col)
+        if k == 0:
+            for a in (-1, 1):
+                for b in (-1, 1):
+                    barrel(x + a * .19, y + b * .18, 0, .014, .44, steel, n=6)
+
+
+def radiator(x, y, length, along_x=True):
+    for i in range(int(length / .08)):
+        o = -length / 2 + i * .08
+        if along_x:
+            box(x + o, y, .18, .05, .09, .58, (.70, .70, .64))
+        else:
+            box(x, y + o, .18, .09, .05, .58, (.70, .70, .64))
+
+
+def pipe_run(x0, y0, x1, y1, z, r, col):
+    if y0 == y1:
+        barrel(min(x0, x1), y0, z, r, abs(x1 - x0), col, "x", 10)
+    else:
+        barrel(x0, min(y0, y1), z, r, abs(y1 - y0), col, "y", 10)
+
+
+def fence(x0, y0, x1, y1, h=2.35, gap=None):
+    """Сетчатая перегородка: стойки, рейки и частые прутья. gap — проход (a, b) вдоль отрезка."""
+    along_x = y0 == y1
+    length = abs(x1 - x0) if along_x else abs(y1 - y0)
+    start = min(x0, x1) if along_x else min(y0, y1)
+    t = 0.0
+    while t <= length + 1e-6:
+        if not (gap and gap[0] < t < gap[1]):
+            px, py = (start + t, y0) if along_x else (x0, start + t)
+            thick = (t % 1.2) < .07
+            box(px, py, 0, .05 if thick else .012, .05 if thick else .012, h, steel if thick else (.42, .46, .45))
+        t += .1
+    for z in (.06, 1.15, h - .04):
+        for a, b in ([(0, gap[0]), (gap[1], length)] if gap else [(0, length)]):
+            if along_x:
+                box(start + (a + b) / 2, y0, z, b - a, .04, .04, steel)
+            else:
+                box(x0, start + (a + b) / 2, z, .04, b - a, .04, steel)
+    for a, b in ([(0, gap[0]), (gap[1], length)] if gap else [(0, length)]):
+        if along_x:
+            solid(start + a, start + b, y0 - .06, y0 + .06)
+        else:
+            solid(x0 - .06, x0 + .06, start + a, start + b)
+
+
+def fire_portal(x, leaf_side):
+    """Противопожарный проём поперёк коридора: стенки по 0,45 м, низкая притолока, створка открыта к стене."""
+    for side in (-1, 1):
+        y = side * 1.78
+        box(x, y, 0, .32, .45, 3.0, cream, surface=1)
+        box(x, y, 0, .34, .47, 1.12, mint, surface=1)
+        box(x, y, 1.12, .36, .49, .065, rust)
+        solid(x - .16, x + .16, y - .225, y + .225)
+    box(x, 0, 2.15, .32, 3.1, .85, cream, surface=1)
+    box(x, 0, 2.1, .36, 3.12, .07, steel)
+    sign("ӨРТКЕ ҚАРСЫ ЕСІК", x - .17, 0, 2.55, .1, 90)
+    y = leaf_side * 1.47
+    box(x + .62, y, .02, 1.08, .06, 2.45, (.40, .22, .14))
+    box(x + .62, y - leaf_side * .04, 1.1, .5, .02, .5, (.18, .2, .2))       # окошко с сеткой
+    box(x + .2, y - leaf_side * .06, 1.0, .03, .05, .14, steel)                # ручка
+    solid(x + .08, x + 1.16, y - .05, y + .05)
+
+
+# Караулка: подвесной потолок на 3 м, лампы опущены, комната сразу становится ниже и теснее.
+ceiling_tiles(-21, -9, 2, 13, 3.0, missing=.04, hanging={(5, 10), (14, 4)})
+# Уголок отдыха у западной стены: старый диван, журнальный столик, чайные кружки.
+if free(-20.98, -20.1, 7.05, 9.25, "диван"):
+    box(-20.52, 8.15, 0, .86, 2.1, .42, (.27, .18, .13))
+    box(-20.86, 8.15, .42, .2, 2.1, .52, (.25, .17, .12))
+    for yy in (7.12, 9.18):
+        box(-20.52, yy, 0, .86, .16, .62, (.23, .15, .11))
+    box(-20.4, 7.75, .42, .6, .62, .1, (.33, .22, .15))                       # продавленная подушка
+    solid(-20.98, -20.08, 7.04, 9.26)
+if free(-19.75, -19.05, 7.8, 8.6, "столик"):
+    box(-19.4, 8.2, .44, .7, .8, .04, (.36, .27, .18))
+    for a in (-1, 1):
+        for b in (-1, 1):
+            box(-19.4 + a * .3, 8.2 + b * .35, 0, .04, .04, .44, (.2, .15, .1))
+    for k, (dx, dy) in enumerate(((-.15, .1), (.12, -.2), (.2, .22))):
+        barrel(-19.4 + dx, 8.2 + dy, .48, .045, .095, (cream, red, mint)[k])
+    box(-19.45, 8.0, .485, .32, .45, .01, paper)                               # газета
+    solid(-19.75, -19.05, 7.8, 8.6)
+# Рабочий стол посередине: архивные коробки, папки, бумаги.
+if free(-16.7, -14.3, 5.05, 6.15, "архивный стол"):
+    box(-15.5, 5.6, .86, 2.3, 1.0, .05, (.30, .25, .19), True)               # старый стол, тёмный шпон
+    for a in (-1, 1):
+        for b in (-1, 1):
+            box(-15.5 + a * 1.05, 5.6 + b * .42, 0, .06, .06, .86, steel)
+    for k in range(5):
+        box(-16.4 + k * .42, 5.75, .91, .34, .28, drng.uniform(.08, .3), drng.choice([(.56, .44, .29), (.2, .28, .42), (.45, .16, .12)]), surface=4)
+    sheet(-15.0, 5.45, .915)
+    sheet(-15.8, 5.4, .916)
+    simple_chair(-15.9, 4.6, 0)
+    simple_chair(-14.6, 6.55, 200)
+# Картотека у восточной стены и коробки у двери.
+for k, y in enumerate((9.2, 9.75, 10.3)):
+    if free(-9.6, -9.05, y - .27, y + .27, "картотека"):
+        box(-9.33, y, 0, .5, .52, 1.32, (.34, .38, .35), surface=3)
+        for j in range(4):
+            box(-9.6, y, .18 + j * .3, .02, .3, .04, (.6, .6, .55))
+        solid(-9.6, -9.05, y - .27, y + .27)
+crate_stack(-12.6, 3.15, 3)
+crate_stack(-20.35, 4.0, 2)
+radiator(-20.92, 10.5, 1.4, along_x=False)
+papers(-20.5, -10, 3, 10, 26)
+# Нормальные «бытовые» мелочи на стене: календарь 1994 года, график дежурств.
+box(-9.08, 6.0, 1.35, .02, .5, .7, paper)
+box(-9.08, 4.9, 1.45, .02, .42, .3, (.86, .82, .7))
+sign("ЖЕЛТОҚСАН  1994", -9.11, 6.0, 1.9, .07, -90, (.2, .2, .2))
+
+# Коридор: два противопожарных проёма делят прямую трубу на отсеки.
+fire_portal(-6.6, -1)
+fire_portal(11.6, 1)
+for x in (-12.2, 7.0):
+    if free(x - .25, x + .25, 1.45, 1.95, "стулья"):
+        simple_chair(x, 1.7, 180, stack=4)
+        solid(x - .25, x + .25, 1.45, 1.95)
+crate_stack(5.8, 1.62, 2)
+crate_stack(14.8, -1.62, 3)
+for x in (15.6, 16.05, 16.5):                                                   # ряд шкафчиков
+    if free(x - .22, x + .22, -1.98, -1.58, "шкафчики"):
+        box(x, -1.78, 0, .43, .38, 1.85, (.30, .38, .36), surface=3)
+        for j in range(3):
+            box(x, -1.585, 1.55 + j * .05, .26, .01, .02, black)
+        solid(x - .22, x + .22, -1.98, -1.58)
+pipe_run(-22, 1.86, 23, 1.86, 2.5, .09, steel)
+pipe_run(-22, 1.72, 23, 1.72, 2.65, .05, rust)
+pipe_run(-22, -1.84, 23, -1.84, 2.55, .07, (.18, .2, .2))
+for x in range(-20, 22, 4):                                                     # хомуты
+    box(x, 1.84, 2.38, .06, .14, .32, steel)
+papers(-21, 22, -1.4, 1.4, 22)
+
+# Склад: ещё ряды стеллажей — узкие проходы, за полками не видно, кто стоит.
+for x, y, length in ((-1.1, 8.6, 3.0), (-1.1, 15.0, 3.0), (9.95, 6.9, 2.4)):
+    if free(x - .3, x + .3, y - length / 2, y + length / 2, "стеллаж"):
+        shelf_unit(x, y, length, .5, 2.3, along_x=False, rows=5)
+for x, y in ((-4.9, 14.6), (-4.9, 15.3), (10.9, 4.0), (5.4, 18.2), (0.6, 18.3), (-2.0, 5.2)):
+    crate_stack(x, y, drng.randint(2, 4))
+papers(-5.5, 11.5, 3, 18.5, 18)
+
+# Щитовая: сетчатая клетка вокруг трансформатора, стеллаж запчастей, кабели под потолком.
+fence(1.55, -14, 1.55, -10.3, gap=None)
+fence(1.55, -10.3, 5, -10.3, gap=(.9, 2.0))
+if free(-7.95, -7.4, -11.6, -8.4, "запчасти"):
+    shelf_unit(-7.65, -10.0, 3.0, .45, 2.1, along_x=False)
+for y in (-4.6, -7.4, -9.9):
+    box(-1.5, y, 2.6, 13, .32, .05, steel)                                       # кабельные лотки
+    for k in range(3):
+        barrel(-7.9, y - .09 + k * .09, 2.65, .03, 12.9, (.08, .09, .09), "x", 6)
+crate_stack(-5.6, -3.0, 2)
+crate_stack(4.3, -3.1, 3)
+papers(-7.5, 4.5, -13.5, -2.5, 12)
+
+# Подвал: дверь Камеры-0 в северной стене, обитая акустическими клиньями; трубы, хлам.
+z0 = -2.7
+box(17.3, 19.86, z0, 1.7, .22, 2.6, black)                                     # коробка двери
+box(17.3, 19.72, z0 + .05, 1.4, .08, 2.42, (.22, .2, .18))
+for i in range(6):
+    for j in range(9):
+        h = .05 if (i + j) % 2 else .11
+        box(16.72 + i * .23, 19.66 - h / 2, z0 + .2 + j * .25, .2, h, .22, (.16, .15, .14))
+box(17.95, 19.6, z0 + 1.15, .06, .12, .3, steel)                               # рычаг затвора
+sign("КАМЕРА-0", 17.3, 19.66, z0 + 2.75, .16, 0, (.9, .3, .2))
+box(17.98, 19.6, z0 + 1.05, .12, .02, .07, red)                                # пломба
+for x, y in ((15.6, 17.4), (15.6, 18.1), (22.4, 18.6), (15.55, 9.5)):
+    crate_stack(x, y, drng.randint(1, 3), "подвал")
+pipe_run(15.2, 8, 15.2, 20, -.55, .14, rust)
+pipe_run(22.8, 8, 22.8, 20, -.3, .11, steel)
+pipe_run(15.2, 19.8, 23, 19.8, .15, .09, rust)
+papers(15.6, 22.4, 9, 19.5, 10, z0 + .008)
+
+# Щитовая: ряд старых релейных шкафов поперёк комнаты — она делится на два тесных отсека.
+for x in (-5.0, -4.25, -3.5):
+    if free(x - .37, x + .37, -7.55, -6.85, "релейный ряд"):
+        box(x, -7.2, 0, .72, .66, 2.3, (.27, .33, .31), surface=3)
+        box(x, -6.86, .3, .6, .03, 1.6, (.22, .28, .26))
+        for j in range(4):
+            barrel(x - .18 + j * .12, -6.84, 1.7, .03, .03, (red, yellow, mint, yellow)[j], "y", 6)
+        solid(x - .37, x + .37, -7.55, -6.85)
+crate_stack(-1.2, -12.9, 3)
+crate_stack(-6.9, -3.0, 2)
+# Склад: поддоны с коробками перед стеллажами.
+for x, y, n in ((0.4, 5.6, 3), (6.3, 4.4, 2), (-3.6, 4.6, 2), (-4.9, 9.8, 3), (10.8, 14.2, 2)):
+    crate_stack(x, y, n, "склад")
+for name, why in skipped:
+    print("пропущено:", name, "—", why)
+
+# --- Коридор не должен быть одним и тем же на всех 45 метрах: у каждого участка свой вид ---------
+crng = random.Random(77)
+GAPS = {1: [(-16.35, -13.65), (1.65, 4.35), (17.65, 20.35), (-6.9, -5.1), (11.3, 13.1)],
+        -1: [(-3.35, -.65), (-6.9, -5.1), (11.3, 13.1)]}
+
+
+def lining(x0, x1, side, z0, z1, col, surface=1):
+    """Облицовка внутренней стороны стены коридора, с пропусками у дверей и противопожарных проёмов."""
+    cuts = sorted(GAPS[side])
+    a = x0
+    for g0, g1 in cuts + [(x1 + 1, x1 + 2)]:
+        b = min(x1, g0)
+        if b - a > .2:
+            box((a + b) / 2, side * 1.885, z0, b - a, .06, z1 - z0, col, surface=surface)
+        a = max(a, g1)
+
+
+def locker_row(x0, x1, side, tone):
+    x = x0
+    while x + .55 <= x1:
+        y = side * 1.62
+        box(x + .275, y, 0, .5, .56, 1.92, tone, True, surface=3)
+        box(x + .275, y - side * .29, .1, .44, .02, 1.7, tuple(v * .86 for v in tone))
+        for k in range(3):
+            box(x + .275, y - side * .3, 1.62 + k * .06, .26, .015, .02, black)          # прорези вентиляции
+        box(x + .42, y - side * .3, 1.0, .03, .025, .12, steel)                             # ручка
+        x += .56
+    solid(x0, x, side * 1.62 - .28, side * 1.62 + .28)
+
+
+# Участок А (от входа до первого проёма): добротный, светлый. Доска объявлений и скамья.
+box(-9.0, 1.9, 1.15, 1.2, .04, .8, (.45, .33, .2))
+for k in range(5):
+    box(-9.45 + k * .22, 1.87, 1.25 + crng.uniform(0, .35), .16, .01, .2, tuple(v * crng.uniform(.8, 1) for v in paper))
+# Участок Б1 (-6,6 … 2): белая кафельная облицовка, как в медпункте; грязные разводы.
+lining(-5.0, 2.0, 1, 0, 1.9, (.66, .68, .63))
+lining(-5.0, 2.0, -1, 0, 1.9, (.66, .68, .63))
+for side in (-1, 1):
+    lining(-5.0, 2.0, side, 1.9, 1.98, (.12, .26, .22))
+    for k in range(7):
+        lining(-4.6 + k * 1.0, -4.5 + k * 1.0, side, 0, 1.9, (.42, .44, .4))                 # швы
+# Участок Б2 (2 … 11): голый бетон, толстые трубы и кабельный лоток вдоль стен.
+for side in (-1, 1):
+    lining(4.5, 11.0, side, 0, 3.0, (.34, .35, .33))
+    barrel(4.5, side * 1.78, 2.3, .09, 6.5, (.5, .52, .5), "x", 12)
+    barrel(4.5, side * 1.66, 2.55, .055, 6.5, rust, "x", 10)
+    box(7.75, side * 1.74, 2.05, 6.5, .22, .03, steel)
+    for k in range(6):
+        box(5.0 + k * 1.2, side * 1.74, 2.0, .06, .22, .5, steel)
+locker_row(5.2, 9.2, -1, (.31, .38, .35))
+# Участок В (после второго проёма): тёмно-зелёная старая краска, шкафы с одной стороны, решётка в полу.
+for side in (-1, 1):
+    lining(14.0, 22.9, side, 0, 1.55, (.14, .27, .2))
+    lining(14.0, 22.9, side, 1.55, 1.6, (.6, .58, .46))
+locker_row(14.4, 17.2, 1, (.22, .3, .27))
+for k in range(5):
+    box(20.2 + k * .26, 0, .004, .2, 1.6, .012, (.06, .07, .07), surface=2)                    # сливная решётка
+box(20.8, 0, .002, 1.5, 1.7, .006, (.03, .035, .04), surface=2)
+
+# --- Перегородки: большие помещения режутся на закутки, видно не дальше угла -----------
+def partition(x0, x1, y0, y1, name, top=None, tint=(.55, .56, .5), glass_from=None):
+    """Тонкая стена до потолка помещения (или низкая стенка). Не ставится, если мешает мебели и маршрутам."""
+    if not free(x0 - .15, x1 + .15, y0 - .15, y1 + .15, name):
+        return False
+    h = top or 2.4
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    w, d = max(.1, x1 - x0), max(.1, y1 - y0)
+    box(cx, cy, 0, w, d, h, tint, surface=1)
+    box(cx, cy, 0, w + .03, d + .03, .14, black)
+    box(cx, cy, 1.0, w + .02, d + .02, .06, rust)
+    solid(x0 - .02, x1 + .02, y0 - .02, y1 + .02)
+    return True
+
+
+# Караулка (12 x 11 м): угол с диваном отгорожен, у двери получается тамбур.
+partition(-19.3, -19.2, 6.6, 9.6, "караулка: стенка дивана")
+# Склад (18 x 17 м): продольные сетчатые перегородки делят его на проходы.
+for y0, y1 in ((6.1, 9.4), (15.2, 16.5)):
+    partition(-1.0, -.9, y0, y1, "склад: перегородка")
+partition(9.6, 12.0, 12.4, 12.5, "склад: перегородка у ведомости")
+# Щитовая (13 x 12 м): шкафы ограждены, виден только узкий проход.
+partition(-1.5, -1.4, -12.6, -9.6, "щитовая: ограда")
+partition(-1.4, 1.2, -9.7, -9.6, "щитовая: ограда, торец")
+
+# --- Уплотнение: пустые пятна пола заполняются по теме помещения ----------------------------
+frng = random.Random(1995)
+WOOD = (.42, .31, .19)
+GREEN = (.22, .32, .27)
+
+
+def near_strip(x, y, margin):
+    key = SQ.room_of(x, y, .3)
+    for axis, a, b in SQ.STRIPS.get(key, ()):
+        v = x if axis == "x" else y
+        if a - margin < v < b + margin:
+            return True
+    return False
+
+
+DRESS = []          # настоящие модели (Poly Haven): раскладываются tools/make_props.py
+
+
+def put(model, x, y, h=0.0, z=None, **extra):
+    DRESS.append({"model": model, "pos": [round(x, 3), round(y, 3), round(floor(x, y) if z is None else z, 3)],
+                  "h": round(h, 1), **extra})
+
+
+def drum_cluster(x, y):
+    n = frng.choice((1, 2, 3))
+    spots = [(0, 0), (.58, .12), (.25, .55)]
+    for k in range(n):
+        dx, dy = spots[k]
+        put(frng.choice(("Barrel_01", "barrel_03", "Barrel_02")), x + dx, y + dy, frng.uniform(0, 360))
+    return (.6 + .58 * (n > 1), .6 + .55 * (n > 2))
+
+
+def bin_(x, y):
+    put("wooden_bucket_01", x, y, frng.uniform(0, 360))
+    return (.4, .4)
+
+
+def stove(x, y):
+    put("barrel_stove", x, y, frng.uniform(0, 360))
+    return (.6, .6)
+
+
+def coat_stand(x, y):
+    barrel(x, y, 0, .22, .03, black, n=12)
+    barrel(x, y, 0, .018, 1.75, black, n=6)
+    for a in range(4):
+        ang = math.radians(a * 90 + 20)
+        box(x + math.cos(ang) * .1, y + math.sin(ang) * .1, 1.68, .22, .03, .03, black)
+    box(x + .05, y + .02, 1.05, .34, .09, .6, (.12, .16, .26))
+    return (.5, .5)
+
+
+def cable_drum(x, y):
+    z = floor(x, y)
+    barrel(x - .2, y, z + .46, .46, .05, WOOD, "x", 16)
+    barrel(x + .2, y, z + .46, .46, .05, WOOD, "x", 16)
+    barrel(x - .16, y, z + .46, .2, .36, (.07, .08, .08), "x", 12)
+    return (.6, .95)
+
+
+def toolbox(x, y):
+    put("metal_tool_chest", x, y, frng.choice((0, 90, 180, 270)) + frng.uniform(-12, 12))
+    return (.75, .5)
+
+
+def gas_pair(x, y):
+    put("propane_tank", x - .14, y, frng.uniform(0, 360))
+    put("propane_tank", x + .14, y + .02, frng.uniform(0, 360))
+    return (.5, .4)
+
+
+def stool_table(x, y):
+    put("side_table_01", x, y, frng.uniform(-15, 15))
+    put("mantel_clock_01", x, y, frng.uniform(150, 210), z=floor(x, y) + .55)
+    return (.7, .6)
+
+
+def school_corner(x, y):
+    put("SchoolDesk_01", x, y, frng.choice((0, 90, 180, 270)))
+    put("boombox", x - .02, y, 0, z=floor(x, y) + .88)
+    put("metal_stool_01", x + .55, y - .2, frng.uniform(0, 360))
+    return (1.2, .8)
+
+
+def rocker(x, y):
+    put("Rockingchair_01", x, y, frng.uniform(0, 360))
+    return (.8, .95)
+
+
+def file_boxes(x, y):
+    for i in range(3):
+        for j in range(2):
+            put("cardboard_box_01", x + i * .42 - .42, y + frng.uniform(-.03, .03), frng.choice((0, 180)) + frng.uniform(-6, 6),
+                z=floor(x, y) + j * .34)
+    return (1.3, .6)
+
+
+def pipe_stack(x, y):
+    z = floor(x, y)
+    for k in range(3):
+        barrel(x - .3 + k * .26, y, z + .08, .08, 1.5, steel, "y", 8)
+    barrel(x - .17, y, z + .22, .08, 1.5, rust, "y", 8)
+    barrel(x + .09, y, z + .22, .08, 1.5, steel, "y", 8)
+    return (.9, 1.5)
+
+
+def mop_bucket(x, y):
+    z = floor(x, y)
+    barrel(x, y, z, .17, .3, yellow, n=10)
+    barrel(x + .05, y + .05, z, .012, 1.3, WOOD, n=5)
+    box(x + .05, y + .05, z + 1.25, .12, .12, .1, (.8, .8, .7))
+    return (.4, .4)
+
+
+MAKERS = {
+    "G": [(bin_, 2), (coat_stand, 1), (stool_table, 1), (file_boxes, 2), (mop_bucket, 1), (stove, 1), (school_corner, 1), (rocker, 1)],
+    "W": [(drum_cluster, 3), (bin_, 1), (cable_drum, 1), (toolbox, 1), (gas_pair, 1), (pipe_stack, 1), (file_boxes, 2), (stove, 1)],
+    "E": [(cable_drum, 2), (toolbox, 3), (gas_pair, 2), (bin_, 2), (stool_table, 1), (file_boxes, 1), (pipe_stack, 1), (school_corner, 1)],
+    "T": [(drum_cluster, 4), (pipe_stack, 1), (gas_pair, 2), (toolbox, 1), (bin_, 1), (stove, 1)],
+}
+TARGET = {"G": 9, "W": 16, "E": 11, "T": 8}
+
+
+LANE = {"E": (3.4, 6.4)}      # у двери щитовой нужен широкий проход к шкафам
+PROBE = {"G": .72, "W": 1.0, "E": .78, "T": 1.0}
+
+
+def place_hand(x, y, maker, probe=1.0):
+    """Один предмет: ставится, только если вокруг остаётся проход."""
+    if not free(x - probe, x + probe, y - probe, y + probe, "уплотнение"):
+        return False
+    if near_strip(x, y, 1.2):
+        return False
+    w, d = maker(x, y)
+    solid(x - w / 2, x + w / 2, y - d / 2, y + d / 2)
+    return True
+
+
+def fill(key):
+    x0, x1, y0, y1, side = SQ.ROOMS[key]
+    door = next(r[6] for r in layout["rooms"] if r[0] == key)
+    cells = []
+    gx = x0 + .6
+    while gx < x1 - .5:
+        gy = y0 + .6 if side == "north" else y0 + .5
+        while gy < (y1 - .5 if side == "north" else y1 - .6):
+            lane_w, lane_d = LANE.get(key, (1.9, 2.4))
+            near_door = abs(gx - door) < lane_w and abs(gy - (2 if side == "north" else -2)) < lane_d
+            if not near_door:
+                wall_gap = min(gx - x0, x1 - gx, abs(gy - y0), abs(gy - y1))
+                cells.append((wall_gap + frng.uniform(0, .9), gx, gy))
+            gy += .8
+        gx += .8
+    cells.sort()
+    pool = [m for m, n in MAKERS[key] for _ in range(n)]
+    frng.shuffle(pool)
+    placed = 0
+    for _, x, y in cells:
+        if placed >= TARGET[key] or not pool:
+            break
+        if place_hand(x, y, pool[placed % len(pool)], PROBE[key]):
+            placed += 1
+    print("уплотнение:", key, placed, "из", TARGET[key])
+
+
+for room in ("G", "W", "E", "T"):
+    fill(room)
+json.dump(DRESS, open(ROOT / "tools/site_dress.json", "w", encoding="utf-8"), ensure_ascii=False)
+
 # Save one GLB with a repeating original surface grain.
 img=Image.new("RGB",(128,128))
 pix=img.load()
@@ -419,6 +976,51 @@ g=dict(asset=dict(version="2.0",generator="Last Shift / Site 17"),scene=0,scenes
 js=json.dumps(g,separators=(",",":")).encode()
 js+=b" "*(-len(js)%4)
 (OUT/"site17.glb").write_bytes(struct.pack("<4sII",b"glTF",2,len(js)+len(data)+28)+struct.pack("<I4s",len(js),b"JSON")+js+struct.pack("<I4s",len(data),b"BIN\0")+data)
+def zone_of(x, y):
+    if -22 < x < 23 and -2 <= y <= 2:
+        return "C"
+    for key, _, xa, xb, ya, yb, _, _ in layout["rooms"]:
+        if xa < x < xb and ya <= y <= yb:
+            return key
+    return "C"
+
+
+# --- сжатие комнат: переносим всё, что не прошло через face() ---------------------------
+new_rooms = []
+for r in layout["rooms"]:
+    nb = SQ.bounds(r[0])
+    new_rooms.append([r[0], r[1], round(nb[0], 3), round(nb[1], 3), round(nb[2], 3), round(nb[3], 3), r[6], r[7]])
+
+
+def moved(x, y, pad=.3):
+    nx, ny = SQ.sq(x, y, pad)
+    return round(nx, 3), round(ny, 3)
+
+
+lights = [(*moved(x, y), z, t) for x, y, z, t in lights]
+task_lights = [(*moved(x, y), z, t) for x, y, z, t in task_lights]
+labels[:] = [[l[0], *moved(l[1], l[2]), *l[3:]] for l in labels]
+emergency[:] = [[*moved(x, y), z] for x, y, z in emergency]
+if "--dump" in sys.argv:        # исходные (до сжатия) блокеры и точки: для подбора полос
+    (ROOT / "tools/_orig_blockers.json").write_text(json.dumps(blockers))
+if "--report" in sys.argv:      # какие предметы режутся границами полос
+    for b in blockers:
+        key = SQ.room_of((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, 0)
+        for axis, lo, hi in SQ.STRIPS.get(key, ()):
+            i = 0 if axis == "x" else 2
+            if b[i] < hi and b[i + 1] > lo and not (lo <= b[i] and b[i + 1] <= hi):
+                print("РЕЖЕТСЯ", key, axis, lo, hi, [round(v, 2) for v in b])
+blockers[:] = [r for r in (SQ.sq_rect(*b) for b in blockers) if r]
+shadow_boxes[:] = [(*r, z0, z1) for r, z0, z1 in ((SQ.sq_rect(*b[:4]), b[4], b[5]) for b in shadow_boxes) if r]
+layout_new = dict(layout)
+layout_new["rooms"] = new_rooms
+layout_new["stations"] = {k: [v[0], *moved(v[1], v[2]), v[3], v[4]] for k, v in layout["stations"].items()}
+layout_new["cameras"] = [[c[0], c[1], [*moved(c[2][0], c[2][1]), c[2][2]], [*moved(c[3][0], c[3][1]), c[3][2]]]
+                         for c in layout["cameras"]]
+(ROOT / "data/site.json").write_text(json.dumps(layout_new, ensure_ascii=False, indent=2) + chr(10), "utf-8")
+layout = layout_new
+
+
 def zone_of(x, y):
     if -22 < x < 23 and -2 <= y <= 2:
         return "C"

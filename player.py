@@ -39,6 +39,8 @@ class Player:
         self.winded = False        # запыхался — бег недоступен, пока не отдышится
         self.speed = 0.0
         self.ignore_mouse = 2
+        self.body = None
+        self.body_h = 0.0
         self.rng = random.Random(7)
 
     def reset(self):
@@ -141,6 +143,36 @@ class Player:
         volume = (0.72 if running else 0.48) * self.rng.uniform(0.85, 1.05)
         app.audio.play("step-metal" if metal else "step", volume, self.rng.uniform(0.9, 1.1))
 
+    # --- тело ---------------------------------------------------------------------
+    def pose_body(self, dt, angle):
+        """Тело героини: если посмотреть вниз, видны грудь, руки и ноги; при повороте корпус догоняет голову."""
+        app = self.app
+        if self.body is None:
+            from world import FEED_MASKS
+            self.body = app.site.figure(kind="stranger", tint=(.2, .22, .27, 1))
+            for mask in FEED_MASKS:
+                self.body.hide(mask)         # на камерах наблюдения героини нет
+            self.body_h = app.heading
+        if app.mode != "walk":
+            self.body.hide()
+            self.body_h = app.heading
+            return
+        self.body.show()
+        for mask in __import__("world").FEED_MASKS:
+            self.body.hide(mask)
+        if dt == 0.0:
+            self.body_h = app.heading      # телепорт или загрузка: тело сразу по взгляду
+        diff = (app.heading - self.body_h + 180) % 360 - 180
+        if abs(diff) > 38 or self.bob > .2:
+            self.body_h += diff * min(1.0, dt * (5.0 if abs(diff) > 38 else 2.5))
+        sway = math.sin(self.stride * .5) * .02 * self.bob
+        back = .36 + .1 * max(0.0, -app.pitch) / 60.0
+        body_angle = math.radians(self.body_h)
+        self.body.setPos(app.x + math.sin(body_angle) * back + math.cos(body_angle) * sway,
+                         app.y - math.cos(body_angle) * back + math.sin(body_angle) * sway,
+                         floor_z(app.x, app.y))
+        self.body.setH(self.body_h)
+
     # --- камера ---------------------------------------------------------------------
     def pose(self, dt=0.0):
         """Ставит камеру в глаза игрока с учётом покачивания и тряски."""
@@ -158,3 +190,4 @@ class Player:
                           floor_z(app.x, app.y) + EYE_HEIGHT + bob_z + breathe + jitter[1])
         roll = 0.6 * math.sin(self.stride * 0.5) * self.bob + shake * self.rng.uniform(-1.5, 1.5)
         app.camera.setHpr(app.heading, app.pitch, roll)
+        self.pose_body(dt, angle)
