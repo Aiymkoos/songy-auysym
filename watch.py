@@ -4,22 +4,28 @@
 дверь караулки. Механика похожа на игры про ночную охрану с камерами,
 но со своими правилами:
 
-* пока камера показывает её помещение, она стоит на месте;
+* пока камера показывает её помещение, она стоит на месте, но сигнал держится
+  недолго: через params["hold"] секунд канал на время забивают помехи;
+* если её давно не видно ни на одной камере, она идёт всё быстрее;
 * у двери караулки: если дверь закрыта — стучит и уходит обратно,
   если открыта дольше пары секунд — смена провалена (повтор часа);
-* резерв питания тратится на пульт (камеры) и закрытую дверь;
+* резерв питания тратится на пульт (камеры), закрытую дверь и каждый её спуск;
   когда резерв кончается, дверь открывается сама и гаснет свет;
+* в коридоре к ней нельзя подходить вплотную;
 * по рации её голос просит назваться: верный ответ (номер поста, правило 5)
   отталкивает её, имя — подпускает к двери.
 
+После провала следующая попытка чуть легче (params["ease"]), чтобы сюжет не застревал.
+
 Параметры — поле "watch" шага last-hour в data/night.json.
 """
+import math
 import random
 
 from panda3d.core import Point3, Vec3
 
 from i18n import tr
-from night import floor_z
+from night import floor_z, zone
 from squeeze import sq
 from world import FEED_MASKS, PLAYER_MASK
 
@@ -42,17 +48,27 @@ class LastHour:
         self.active = False
         self.rng = random.Random(1717)
         self.prompt = None          # время, до которого ждём ответа по рации
+        self.dark = False           # резерв кончился, свет погас до конца часа
+        self.jam = {}               # канал → время, когда помехи закончатся
+        self.clock = 0.0
+        self.tries = 0              # сколько раз час уже провален
 
     # --- запуск и конец -------------------------------------------------------------
-    def start(self):
+    def start(self, tries=0):
         app = self.app
+        self.tries = tries
+        self.ease = 1 + app.record.step["watch"]["ease"] * min(3, tries)
         self.params = app.record.step["watch"]
         self.active = True
         self.clock = 0.0
         self.power = 100.0
         self.node = 0
         self.door_wait = 0.0
-        self.wait = self.params["move_every"]
+        self.wait = self.params["move_every"] * self.ease
+        self.held = 0.0             # сколько секунд камера уже держит её в этом помещении
+        self.unseen = 0             # переходов подряд, которых игрок не видел
+        self.door_was = False
+        self.jam = {}
         self.calls = list(self.params["calls"])
         self.prompt = None
         self.dark = False
@@ -63,12 +79,18 @@ class LastHour:
 
     def stop(self):
         self.active = False
-        self.prompt = None
+        self.jam = {}
+        if self.prompt is not None:         # вопрос по рации не должен висеть после конца часа
+            self.prompt = None
+            self.app.caption_until = 0
         site = self.app.site
         site.visitor.hide()
         site.ghost_id = None
         site.set_door(False)
         site.lights.restore()
+        if self.dark:
+            self.dark = False
+            site.lights.end_blackout()
 
     def time_text(self):
         minute = min(59, int(self.clock / self.params["duration"] * 60))
@@ -77,9 +99,29 @@ class LastHour:
     def status(self):
         door = tr("door_closed") if self.app.site.door_closed else tr("door_open")
         text = tr("hour_status", time=self.time_text(), power=int(self.power), door=door)
-        if self.prompt is not None:
+        # Вторая строка одна: самое срочное из того, что происходит.
+        if self.alarm():
+            text += "\n" + tr("alarm_door")
+        elif self.prompt is not None:
             text += "\n" + tr("radio_keys")
+        elif self.watched():
+            text += "\n" + tr("signal_left", n=max(1, math.ceil(self.params["hold"] - self.held)))
         return text
+
+    def alarm(self):
+        """Она у открытой двери — счёт идёт на секунды."""
+        return self.active and ROUTE[self.node] == "door" and not self.app.site.door_closed and not self.dark
+
+    def jammed(self, channel):
+        """Забит ли канал помехами (для картинки на пульте и телевизоров в караулке)."""
+        return self.active and self.clock < self.jam.get(channel, 0.0)
+
+    def watched(self):
+        """Видит ли её сейчас игрок на пульте. Стоп-кадр, эталон и помехи не считаются."""
+        app = self.app
+        channel = SPOTS[ROUTE[self.node]][2]
+        return (app.mode == "cctv" and channel is not None and app.channel == channel
+                and not app.reference_view and not app.frozen and not self.jammed(channel))
 
     # --- кадр ---------------------------------------------------------------------------
     def update(self, dt):
@@ -89,7 +131,10 @@ class LastHour:
         self.clock += dt
         drain = self.params["power_drain"]
         cost = drain["base"] + (drain["cameras"] if app.mode == "cctv" else 0) + (drain["door"] if app.site.door_closed else 0)
-        self.power = max(0.0, self.power - cost * dt)
+        if app.site.door_closed and not self.door_was:
+            self.power -= drain["door_move"] / self.ease        # мотор рольставни
+        self.door_was = app.site.door_closed
+        self.power = max(0.0, self.power - cost / self.ease * dt)
         if self.power <= 0 and not self.dark:
             self.dark = True
             app.site.set_door(False)
@@ -103,8 +148,11 @@ class LastHour:
             return
         self.radio(dt)
         here = ROUTE[self.node]
-        channel = SPOTS[here][2]
-        watched = app.mode == "cctv" and channel is not None and app.channel == channel and not app.reference_view
+        x, y, channel = SPOTS[here]
+        if channel is None and zone(app.x, app.y) == "C" and math.hypot(app.x - x, app.y - y) < self.params["touch"]:
+            self.active = False
+            app.caught(tr("hour_touch"))
+            return
         if here == "door":
             self.door_wait += dt
             if app.site.door_closed:
@@ -116,8 +164,15 @@ class LastHour:
                 self.active = False
                 app.caught(tr("hour_caught"))
             return
-        if watched:
+        if self.watched():
             app.scare(.25)
+            self.unseen = 0
+            self.held += dt
+            if self.held >= self.params["hold"]:
+                self.held = 0.0
+                self.jam[channel] = self.clock + self.params["static"]
+                app.audio.play("static", .7)
+                app.subtitle(tr("signal_lost_sub"), 3)
             return
         self.wait -= dt
         if self.wait <= 0:
@@ -128,8 +183,10 @@ class LastHour:
         self.node = min(len(ROUTE) - 1, self.node + steps)
         progress = self.clock / self.params["duration"]
         self.wait = self.params["move_every"] + (self.params["move_every_end"] - self.params["move_every"]) * progress
-        self.wait *= self.rng.uniform(.8, 1.2)
-        self.door_wait = 0.0
+        self.unseen += 1
+        hurry = max(self.params["hurry_min"], self.params["hurry"] ** max(0, self.unseen - 1))
+        self.wait *= self.rng.uniform(.8, 1.2) * hurry * self.ease
+        self.door_wait = self.held = 0.0
         self.place()
         here = ROUTE[self.node]
         x, y, _ = SPOTS[here]
@@ -143,8 +200,8 @@ class LastHour:
 
     def retreat(self):
         self.node = ROUTE.index(self.rng.choice(("W", "E")))
-        self.wait = self.params["move_every"]
-        self.door_wait = 0.0
+        self.wait = self.params["move_every"] * self.ease * max(self.params["hurry_min"], self.params["hurry"] ** self.unseen)
+        self.door_wait = self.held = 0.0
         self.place()
 
     def place(self):
@@ -182,7 +239,7 @@ class LastHour:
             self.advance()
 
     def answer(self, choice):
-        """1 — номер поста (по правилу 5), 2 — назвать имя."""
+        """0 — номер поста (по правилу 5), 1 — назвать имя."""
         app = self.app
         if self.prompt is None:
             return False
@@ -209,9 +266,9 @@ class LastHour:
         app.ask(tr("hour_kind"), tr("hour_done_title"), tr("hour_done_body"), [(tr("catch_breath"), app.advance)])
 
     def retry(self):
-        """Повтор часа с начала (после провала)."""
+        """Повтор часа с начала (после провала): каждая попытка немного легче."""
         self.stop()
         self.app.x, self.app.y = sq(-15.5, 9.6)
         self.app.heading, self.app.pitch = 0.0, -5.0
         self.app.walk()
-        self.start()
+        self.start(self.tries + 1)

@@ -1,5 +1,5 @@
 #version 130
-// Модели Poly Haven (PBR): передаёт базис касательного пространства для карты рельефа.
+// Модели предметов (PBR): передаёт базис касательного пространства для карты рельефа.
 uniform mat4 p3d_ModelViewProjectionMatrix;
 uniform mat4 p3d_ModelMatrix;
 in vec4 p3d_Vertex;

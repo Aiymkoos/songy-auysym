@@ -298,7 +298,7 @@ class Materials:
         "rust": ("mat:rust", .12, 10, False),
         "concrete": ("mat:wall", .04, 6, True),
         "floor": ("mat:floor", .1, 10, True),
-        "wood": ("model:wooden_crate_01", .1, 10, True),
+        "wood": ("mat:crate_wood", .1, 10, True),
         "card": ("paper", .03, 4, False),
         "paper": ("paper", .03, 4, False),
         "plastic": (None, .45, 36, False),
@@ -619,7 +619,22 @@ class Closeup(DirectObject):
         self.materials = Materials(app)
         self.stage = None
         self.root = None
+        self.lights = []
+        self.hand = None
+        self.ray_np = None
+        self.saved_fov = app.camLens.getFov()[0]
         self.available = bool(getattr(app.site, "shader_ok", True))
+        self.reset_input()
+
+    def reset_input(self):
+        """Мышь и захват детали. Нужны уже во время stage.build: сцена спрашивает, что держит рука."""
+        self.mouse = Point2(0, 0)
+        self.prev_mouse = None
+        self.held = None
+        self.hovered = None
+        self.fade = 1.0
+        self.finish_at = None
+        self.notice_until = 0
 
     # --- открыть / закрыть -------------------------------------------------------------------
     def open(self, kind, on_done, step=None, **kw):
@@ -633,6 +648,8 @@ class Closeup(DirectObject):
         self.root.setShaderAuto(100)
         self.root.setAntialias(0)
         self.lights = []
+        self.saved_fov = app.camLens.getFov()[0]
+        self.reset_input()
         stage = self.stage
         stage.build(self.root)
         # Любая деталь заслоняет луч мыши (кроме стекла): нельзя «нажать» сквозь корпус.
@@ -647,20 +664,12 @@ class Closeup(DirectObject):
         fog.setExpDensity(.32)
         self.root.setFog(fog)
         # Камера, линза, луч для мыши.
-        self.saved_fov = app.camLens.getFov()[0]
         app.camLens.setFov(stage.fov)
         app.camLens.setNearFar(.02, 30)
         self.cam_look = Vec3(*stage.cam[1])
         self.cam_pos = self.cam_look + (Vec3(*stage.cam[0]) - self.cam_look) * stage.reach
         self.distance = 1.0
         self.dolly = 1.35            # въезд камеры при открытии
-        self.mouse = Point2(0, 0)
-        self.prev_mouse = None
-        self.held = None
-        self.hovered = None
-        self.fade = 1.0
-        self.finish_at = None
-        self.notice_until = 0
         ray = CollisionRay()
         self.ray = ray
         node = CollisionNode("closeup ray")
@@ -723,10 +732,15 @@ class Closeup(DirectObject):
         for np_ in self.lights:
             np_.removeNode()
         self.lights = []
-        self.hand.remove()
+        # Сцена могла не достроиться: руки и луча тогда ещё нет.
+        if self.hand is not None:
+            self.hand.remove()
+            self.hand = None
         self.root.removeNode()
         self.root = None
-        self.ray_np.removeNode()
+        if self.ray_np is not None:
+            self.ray_np.removeNode()
+            self.ray_np = None
         self.app.camLens.setFov(self.saved_fov)
         self.app.camLens.setNearFar(.06, 95)
         self.app.camera.setR(0)
@@ -752,16 +766,16 @@ class Closeup(DirectObject):
     def hud(self):
         from interface import AMBER, FADE, MINT, PAPER
         ui = self.app.ui
-        ui.rect(-1.75, .96, 1.3, .2, (.018, .036, .037, .78))
-        ui.rect(-1.75, .96, .015, .2, AMBER)
+        ui.rect(-1.75, .96, 1.3, .235, (.018, .036, .037, .86))
+        ui.rect(-1.75, .96, .015, .235, AMBER)
         ui.text(self.stage.title.upper(), -1.68, .875, .042, MINT, mono=True)
         self.goal_text = ui.text(self.stage.goal, -1.68, .8, .04, PAPER, wrap=1.2)
         self.fact_nodes = []
         for i in range(len(self.stage.facts)):
             self.fact_nodes.append(ui.text("", 1.02, .88 - i * .07, .038, FADE, align=TextNode.ALeft))
         self.found_title = ui.text(t("found").upper() if self.stage.facts else "", 1.02, .95, .032, AMBER, mono=True)
-        self.hover_text = ui.text("", 0, -.74, .048, AMBER, True, align=TextNode.ACenter)
-        self.notice = ui.text("", 0, -.83, .044, PAPER, align=TextNode.ACenter, wrap=2.6)
+        self.hover_text = ui.plated("", 0, -.72, .048, AMBER, True, align=TextNode.ACenter)
+        self.notice = ui.plated("", 0, -.84, .044, PAPER, align=TextNode.ACenter, wrap=2.6)
         ui.text(t("controls"), 0, -.95, .03, FADE, mono=True, align=TextNode.ACenter)
         self.curtain = ui.rect(-4, 2.5, 8, 5, (0, 0, 0, 1))
         self.refresh()
@@ -775,7 +789,7 @@ class Closeup(DirectObject):
             node.setTextColor(*(MINT if done else FADE))
 
     def message(self, text, seconds=2.6):
-        self.notice.setText(text)
+        self.app.ui.put(self.notice, text)
         self.notice_until = self.app.elapsed + seconds
 
     # --- мышь ----------------------------------------------------------------------------
@@ -879,9 +893,9 @@ class Closeup(DirectObject):
             self.highlight(self.hovered, False)
             self.highlight(name if label else None, True)
             self.hovered = name if label else None
-        self.hover_text.setText(label or "")
+        self.app.ui.put(self.hover_text, label or "")
         if self.app.elapsed > self.notice_until:
-            self.notice.setText("")
+            self.app.ui.put(self.notice, "")
         if stage.finished and self.finish_at is None:
             self.finish_at = self.app.elapsed + 1.6
             self.message(t("done"), 2)

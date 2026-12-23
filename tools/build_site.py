@@ -367,12 +367,6 @@ def shelf_unit(x, y, w, d, h=1.9, along_x=True, rows=4):
 
 # Караулка: задняя половина комнаты (у двери) была пустой.
 shelf_unit(-19.6, 2.36, 1.8, .42)
-barrel(-20.55, 6.0, 0, .03, 1.82, black)                              # вешалка
-barrel(-20.55, 6.0, 0, .22, .03, black)
-for angle in range(0, 360, 90):
-    a = math.radians(angle)
-    box(-20.55 + .1 * math.cos(a), 6.0 + .1 * math.sin(a), 1.72, .05, .05, .06, steel)
-box(-20.55, 6.13, .95, .42, .12, .78, (.16, .2, .17))                 # рабочая куртка
 blockers.append([-20.8, -20.3, 5.75, 6.25])
 for i, col in enumerate((cream, red, mint)):
     barrel(-11.45 + i * .17, 2.42 + (i % 2) * .1, .79, .045, .09, col)
@@ -825,13 +819,9 @@ def stove(x, y):
     return (.6, .6)
 
 
-def coat_stand(x, y):
-    barrel(x, y, 0, .22, .03, black, n=12)
-    barrel(x, y, 0, .018, 1.75, black, n=6)
-    for a in range(4):
-        ang = math.radians(a * 90 + 20)
-        box(x + math.cos(ang) * .1, y + math.sin(ang) * .1, 1.68, .22, .03, .03, black)
-    box(x + .05, y + .02, 1.05, .34, .09, .6, (.12, .16, .26))
+def floor_crate(x, y):
+    """Ящик с папками у рабочего стола (вешалка с курткой — у дивана, tools/make_props.py)."""
+    put("plastic_crate_01", x, y, 14.0)
     return (.5, .5)
 
 
@@ -898,7 +888,7 @@ def mop_bucket(x, y):
 
 
 MAKERS = {
-    "G": [(bin_, 2), (coat_stand, 1), (stool_table, 1), (file_boxes, 2), (mop_bucket, 1), (stove, 1), (school_corner, 1), (rocker, 1)],
+    "G": [(bin_, 2), (floor_crate, 1), (stool_table, 1), (file_boxes, 2), (mop_bucket, 1), (stove, 1), (school_corner, 1), (rocker, 1)],
     "W": [(drum_cluster, 3), (bin_, 1), (cable_drum, 1), (toolbox, 1), (gas_pair, 1), (pipe_stack, 1), (file_boxes, 2), (stove, 1)],
     "E": [(cable_drum, 2), (toolbox, 3), (gas_pair, 2), (bin_, 2), (stool_table, 1), (file_boxes, 1), (pipe_stack, 1), (school_corner, 1)],
     "T": [(drum_cluster, 4), (pipe_stack, 1), (gas_pair, 2), (toolbox, 1), (bin_, 1), (stove, 1)],

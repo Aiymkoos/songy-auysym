@@ -1,4 +1,4 @@
-"""Собирает data/props.json: все модели Poly Haven и их расстановку по объекту."""
+"""Собирает data/props.json: все модели предметов и их расстановку по объекту."""
 import json
 import sys
 from pathlib import Path
@@ -83,6 +83,7 @@ add("metal_office_desk", (-11.6, 2.45, 0), scale=[0.62, 0.62, 1.0], block=[-12.2
 add("vintage_electric_kettle", (-11.95, 2.5, 0.79))
 add("old_gas_mask", (-20.88, 9.7, 2.05), 90, anchor="top")
 add("rubber_boots", (-13.1, 9.25, 0), 20, change="coat")
+add("coat_stand", (-20.6, 6.62, 0), 90, block=[-20.85, -20.35, 6.41, 6.86])   # у дивана
 
 # --- Камеры наблюдения ----------------------------------------------------------
 for i in range(4):
@@ -109,7 +110,7 @@ add("metal_office_desk", (-3.7, 12.2, 0), scale=[0.93, 1.0, 1.0], block=[-4.63, 
 add("office_notepads", (-3.95, 12.15, 0.79), 8, scale=0.45)
 add("clipboard", (-3.15, 12.0, 0.79), -20)
 add("modular_airduct_rectangular_01", part="modular_airduct_rectangular_01_tripple_01", anchor="center",
-    run=[[0.3, 2.4, 3.2], [0.3, 18.9, 3.2], 1.8])
+    run=[[-1.1, 2.4, 3.2], [-1.1, 18.9, 3.2], 1.8])       # подальше от камеры 02 (x = 1.0)
 add("Barrel_01", (-4.2, 18.2, 0), 10, block=[-4.5, -3.9, 17.9, 18.5])
 add("Barrel_01", (-3.55, 18.45, 0), 75, block=[-3.85, -3.25, 18.15, 18.75])
 add("Barrel_01", (-3.9, 17.6, 0), 140, block=[-4.2, -3.6, 17.3, 17.9])
@@ -119,8 +120,8 @@ for pos, h in (((10.0, 3.35, 0.14), 5), ((10.45, 3.7, 0.14), 98), ((10.2, 3.45, 
                ((10.25, 17.9, 0.14), 0), ((10.6, 18.15, 0.14), 90), ((8.9, 18.1, 0.14), 15)):
     add("cardboard_box_01", pos, h)
 add("cardboard_box_01", (-4.85, 8.3, 0), 30, block=[-5.15, -4.55, 8.0, 8.6])
-add("steel_frame_shelves_01", (-5.665, 6.6, 0), 90, scale=0.1, block=[-5.92, -5.41, 6.05, 7.15])
-add("steel_frame_shelves_01", (-5.665, 13.6, 0), 90, scale=0.1, block=[-5.92, -5.41, 13.05, 14.15])
+add("steel_frame_shelves_01", (-5.665, 6.6, 0), 90, block=[-5.92, -5.41, 6.05, 7.15])
+add("steel_frame_shelves_01", (-5.665, 13.6, 0), 90, block=[-5.92, -5.41, 13.05, 14.15])
 add("steel_frame_shelves_02", (-5.665, 16.0, 0), 90, block=[-5.92, -5.41, 15.7, 16.3])
 add("worn_metal_rack", (11.615, 7.0, 0), -90, block=[11.31, 11.92, 6.54, 7.46])
 add("worn_metal_rack", (11.615, 13.6, 0), -90, block=[11.31, 11.92, 13.14, 14.06])
@@ -163,7 +164,7 @@ if dress.exists():
         add(item["model"], tuple(item["pos"]), item["h"])
 
 data = {
-    "note": "Модели Poly Haven (CC0), собирается скриптом tools/make_props.py. "
+    "note": "Расстановка моделей предметов, собирается скриптом tools/make_props.py. "
             "pos — x, y, z (м); h/hpr — поворот; block — [xmin, xmax, ymin, ymax] для коллизий; "
             "part/anchor/run — детали наборов (трубы, кабели, короба); lamp — светильник лампы N; "
             "feed — экран камеры N; camera — корпус камеры N; change — появляется по сюжету.",

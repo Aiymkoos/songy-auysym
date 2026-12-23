@@ -19,7 +19,8 @@ PyInstaller 6.22 (загрузчик) GPL-2.0 с исключением для �
                              https://github.com/pyinstaller/pyinstaller
 
 Microsoft Rocketbox (модель Female_Adult_09) ... MIT, текст лицензии: assets/models/stranger/LICENSE-Rocketbox.txt
-Poly Haven (модели и текстуры в assets/models, assets/materials) ... CC0
+Poly Haven (фототекстуры поверхностей в assets/materials) ... CC0
+Модели предметов в assets/models созданы для этой игры в Blender скриптами проекта (tools/blender)
 
 Шрифты Segoe UI, Consolas и Segoe Print не входят в сборку: игра берёт их
 из системной папки Windows\Fonts.

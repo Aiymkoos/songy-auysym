@@ -13,11 +13,13 @@
 import math
 import random
 
-from panda3d.core import LVecBase4f, PTA_LVecBase4f
+from panda3d.core import (ColorBlendAttrib, CullFaceAttrib, DepthWriteAttrib, Geom, GeomNode, GeomTriangles, GeomVertexData,
+                          GeomVertexFormat, GeomVertexWriter, LVecBase4f, PTA_LVecBase4f, Shader, ShaderAttrib, TransparencyAttrib)
 
-from night import SITE
+from night import SITE, floor_z
 
 MAX_LAMPS = 24
+ZONE_GAIN = {"G": .78}   # в караулке светлый линолеум и белые стены: лампы слабее, чтобы кадр не выбеливало
 MAX_EMERGENCY = 8
 EMERGENCY_COLOR = (1.0, 0.13, 0.07)
 CORRIDOR = (-22.0, 23.0, -2.0, 2.0)
@@ -34,6 +36,35 @@ def zone_box(zone_key):
     return LVecBase4f(xa - WALL_MARGIN, xb + WALL_MARGIN, ya - WALL_MARGIN, yb + WALL_MARGIN)
 
 
+SHAFT_LAYERS = ((1.0, .045), (.7, .06), (.42, .08))   # (доля радиуса, яркость у лампы)
+SHAFT_RADIUS = 1.5
+
+
+def cone(apex, base_z, radius, color, alpha, sides=18):
+    """Конус с вершиной в лампе: яркий у лампы, прозрачный у пола; нормали нужны шейдеру для мягких краёв."""
+    vdata = GeomVertexData("shaft", GeomVertexFormat.getV3n3c4(), Geom.UHStatic)
+    vdata.setNumRows(sides + 1)
+    vertex, normal, tint = (GeomVertexWriter(vdata, n) for n in ("vertex", "normal", "color"))
+    height = apex[2] - base_z
+    vertex.addData3(*apex)
+    normal.addData3(0, 0, 1)
+    tint.addData4(color[0], color[1], color[2], alpha)
+    for i in range(sides):
+        a = math.tau * i / sides
+        vertex.addData3(apex[0] + radius * math.cos(a), apex[1] + radius * math.sin(a), base_z)
+        length = math.hypot(height, radius)
+        normal.addData3(math.cos(a) * height / length, math.sin(a) * height / length, radius / length)
+        tint.addData4(color[0], color[1], color[2], 0.0)
+    tris = GeomTriangles(Geom.UHStatic)
+    for i in range(sides):
+        tris.addVertices(0, 1 + i, 1 + (i + 1) % sides)
+    geom = Geom(vdata)
+    geom.addPrimitive(tris)
+    node = GeomNode("shaft")
+    node.addGeom(geom)
+    return node
+
+
 class Lights:
     """Состояние всех ламп и передача его в шейдер."""
 
@@ -46,7 +77,8 @@ class Lights:
         self.emer_pos = PTA_LVecBase4f.emptyArray(MAX_EMERGENCY)
         for i, (x, y, z, r, g, b, zone_key, _fixture) in enumerate(self.lamps):
             self.lamp_pos[i] = LVecBase4f(x, y, z, 1.0)
-            self.lamp_col[i] = LVecBase4f(r, g, b, 1.0)
+            gain = ZONE_GAIN.get(zone_key, 1.0)
+            self.lamp_col[i] = LVecBase4f(r * gain, g * gain, b * gain, 1.0)
             self.lamp_box[i] = zone_box(zone_key)
         for i, (x, y, z) in enumerate(self.spots):
             self.emer_pos[i] = LVecBase4f(x, y, z, 0.0)
@@ -57,7 +89,7 @@ class Lights:
         render.setShaderInput("emer_pos", self.emer_pos)
         render.setShaderInput("emer_count", float(len(self.spots)))
         render.setShaderInput("emer_color", EMERGENCY_COLOR)
-        render.setShaderInput("ambient", 0.13)
+        render.setShaderInput("ambient", 0.15)
         self.render = render
         count = len(self.lamps)
         self.switched = [1.0] * count       # 1 — лампа включена, 0 — выключена
@@ -69,6 +101,32 @@ class Lights:
         self.blackout_until = 0.0
         self.clock = 0.0
         self.rng = random.Random(17)
+        self.shafts = []                    # [(узел, номер лампы)]
+
+    def build_shafts(self, render, vert, frag):
+        """Лёгкие световые конусы под потолочными лампами — «пыль в воздухе».
+
+        Радиус ограничен ближайшей стеной помещения лампы, чтобы конус не торчал сквозь неё.
+        """
+        shader = Shader.load(Shader.SL_GLSL, vert, frag)
+        root = render.attachNewNode("shafts")
+        root.setShader(shader, 80)
+        root.setAttrib(ColorBlendAttrib.make(ColorBlendAttrib.MAdd, ColorBlendAttrib.OOne, ColorBlendAttrib.OOne), 80)
+        root.setAttrib(DepthWriteAttrib.make(DepthWriteAttrib.MOff), 80)
+        root.setAttrib(CullFaceAttrib.make(CullFaceAttrib.MCullNone), 80)
+        root.setBin("fixed", 40)
+        root.setLightOff()
+        for i, (x, y, z, r, g, b, _zone, _fixture) in enumerate(self.lamps):
+            box = self.lamp_box[i]
+            room = min(x - box[0], box[1] - x, y - box[2], box[3] - y) - .12
+            radius = max(.4, min(SHAFT_RADIUS, room))
+            base = floor_z(x, y)
+            tone = (min(1.0, r * 1.2), min(1.0, g * 1.2), min(1.0, b * 1.2))
+            holder = root.attachNewNode(f"shaft {i}")
+            for share, alpha in SHAFT_LAYERS:
+                holder.attachNewNode(cone((x, y, z - .08), base, radius * share, tone, alpha))
+            holder.setShaderInput("level", 1.0)
+            self.shafts.append((holder, i))
 
     # --- команды для сценария ----------------------------------------------
     def select(self, lamps):
@@ -99,6 +157,10 @@ class Lights:
     def blackout(self, seconds=2.0):
         self.blackout_until = max(self.blackout_until, self.clock + seconds)
 
+    def end_blackout(self):
+        """Снять полную темноту раньше срока (вернулось питание)."""
+        self.blackout_until = 0.0
+
     def reset(self):
         count = len(self.lamps)
         self.switched = [1.0] * count
@@ -107,7 +169,7 @@ class Lights:
         self.blackout_until = 0.0
 
     # --- кадр -----------------------------------------------------------------
-    def update(self, dt, mains=1.0, emergency=False, ambient=0.13):
+    def update(self, dt, mains=1.0, emergency=False, ambient=0.15):
         """mains — уровень сети по сюжету, emergency — включены ли аварийные лампы."""
         self.clock += dt
         for when, i in list(self.pending_off):
@@ -135,6 +197,13 @@ class Lights:
         for i in range(len(self.spots)):
             spot = self.emer_pos[i]
             self.emer_pos[i] = LVecBase4f(spot[0], spot[1], spot[2], self.emergency * pulse)
+        for holder, i in self.shafts:
+            level = self.lamp_col[i][3]
+            holder.setShaderInput("level", level)
+            if level < .03:
+                holder.hide()
+            else:
+                holder.show()
         self.render.setShaderInput("ambient", ambient * (0.35 if dark else 1.0))
 
     def level_near(self, x, y):

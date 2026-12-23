@@ -252,6 +252,7 @@ class Site:
             def shader(vert, frag):
                 return Shader.load(Shader.SL_GLSL, filename(ROOT / "assets" / vert), filename(ROOT / "assets" / frag))
             render.setShader(shader("prop.vert", "prop.frag"), 10)
+            self.lights.build_shafts(render, filename(ROOT / "assets/shaft.vert"), filename(ROOT / "assets/shaft.frag"))
             self.model_shader = shader("model.vert", "model.frag")
             self.node.setShader(shader("scene.vert", "scene.frag"), 50)
             patina = app.loader.loadTexture(filename(ROOT / "assets/patina.png"))
@@ -294,8 +295,8 @@ class Site:
     def figure(self, tint=None, kind="shifter"):
         """Фигура на камерах и в погоне.
 
-        kind="shifter" — «Ауысымшы»: длинные руки, вытянутая шея, голова набок,
-        лица нет (tools/make_shifter.py). kind="stranger" — обычная женщина
+        kind="shifter" — «Ауысымшы»: мокрое синее пальто, волосы на лице, голова
+        набок (tools/make_shifter.py). kind="stranger" — обычная женщина
         (двойник героини). Узел смотрит лицом в +Y (как ожидают lookAt в коде).
         Если модели нет, используется процедурный силуэт.
         """
@@ -312,7 +313,7 @@ class Site:
         body = cache[kind].copyTo(root)
         body.setH(180)
         if kind == "shifter":
-            root.setScale(.9, .9, 1.04)          # тоньше и выше человека
+            root.setScale(1.0, 1.0, 1.05)        # чуть выше человека
             self.twitchers = getattr(self, "twitchers", [])
             self.twitchers.append([body, 0.0, 0.0, 0.0])
         if self.model_shader:
@@ -320,6 +321,20 @@ class Site:
         if tint:
             body.setColorScale(*tint)
         return root
+
+    @staticmethod
+    def pose(figure, path=None):
+        """Поза фигуры: path — пройденный путь в метрах (кадр шага), None — стоит."""
+        switch = figure.find("**/walk")
+        if switch.isEmpty():
+            return                                      # процедурный силуэт поз не имеет
+        frame = 0
+        if path is not None:
+            holder = figure.find("**/=cycle")
+            count = int(holder.getTag("walk"))
+            frame = 1 + int(path / float(holder.getTag("cycle")) * count) % count
+        if switch.node().getVisibleChild() != frame:
+            switch.node().setVisibleChild(frame)
 
     def twitch(self, dt):
         """Редкие резкие рывки: тело на кадр-другой дёргается и медленно возвращается."""
@@ -697,6 +712,7 @@ class Site:
         # не умеет — FilterManager откатится к обычному буферу.
         props = FrameBufferProperties()
         props.setMultisamples(4)
+        props.setDepthBits(24)      # без этого глубина могла быть 16-битной: близкие слои мерцали (z-fighting)
         quad = self.finish_filter.renderSceneInto(colortex=scene_color, depthtex=scene_depth, fbprops=props)
         if not quad:
             quad = self.finish_filter.renderSceneInto(colortex=scene_color, depthtex=scene_depth)
@@ -721,6 +737,8 @@ class Site:
             node.setShader(self.crt, 60)
         node.setShaderInput("tick", 0.)
         node.setShaderInput("damage", 0.)
+        node.setShaderInput("jam", 0.)
+        node.setPythonTag("channel", i)
 
     def ghost(self, channel=None, hunt=False):
         """Где показывать посетителя: на канале камеры или в погоне (видит и игрок)."""
@@ -810,7 +828,7 @@ class Site:
         # Свет: этап сюжета, фонарь, фигура, датчик.
         phase = app.events.phase(index)
         self.lights.update(dt, mains=phase.get("mains", 1.0), emergency=phase.get("emergency", False),
-                           ambient=phase.get("ambient", .13))
+                           ambient=phase.get("ambient", .15))
         torch_on = app.torch_level if app.mode == "walk" else 0.0
         render.setShaderInput("torch_pos", self.torch_cam.getPos(render))
         render.setShaderInput("torch_dir", app.camera.getQuat(render).getForward())
@@ -828,7 +846,7 @@ class Site:
         elif app.watch.active and self.visitor.getPos(render).y < 2.5 and self.visitor.getPos(render).x < 5:
             render.setShaderInput("visitor", Vec4(self.visitor.getPos(render) + Vec3(0, 0, 1), .35))
         elif hunting:
-            aura = .1 if app.mode == "hide" else .4
+            aura = .1 if app.mode == "hide" or app.hunt.kind == "escape" else .3      # в погоне её должно быть видно
             render.setShaderInput("visitor", Vec4(self.visitor.getPos(render) + Vec3(0, 0, 1), aura))
         else:
             render.setShaderInput("visitor", Vec4(0, 0, -50, 0))
@@ -838,7 +856,9 @@ class Site:
         render.setShaderInput("sensor", Vec4(*SENSOR_POS, alarm))
         for screen in self.screens:
             screen.setShaderInput("tick", app.elapsed)
+            screen.setShaderInput("jam", float(app.watch.jammed(screen.getPythonTag("channel"))))
         if app.mode == "cctv" and app.video:
+            app.video.setShaderInput("jam", float(app.watch.jammed(selected) and not app.reference_view))
             app.video.setShaderInput("tick", app.elapsed)
             app.video.setShaderInput("damage", float(channel == selected and not app.reference_view))
         if self.finish:

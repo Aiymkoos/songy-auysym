@@ -10,7 +10,7 @@ import math
 from direct.gui.DirectGui import DirectButton, DirectFrame
 import math
 
-from panda3d.core import LineSegs, Point2, Point3, TextNode, TransparencyAttrib
+from panda3d.core import CardMaker, LineSegs, PNMImage, Point2, Point3, TextNode, Texture, TransparencyAttrib
 
 import i18n
 from i18n import tr
@@ -23,6 +23,8 @@ PAPER = (.91, .91, .82, 1)
 FADE = (.65, .72, .67, 1)
 AMBER = (.99, .68, .32, 1)
 BLOOD = (.86, .22, .16, 1)
+ALERT = (1., .45, .33, 1)
+PLATE = (.006, .013, .014, .68)      # подложка под текст поверх 3D-сцены
 
 
 class Display:
@@ -38,6 +40,9 @@ class Display:
         self.card = None
         self.marker = None
         self.watch_status = None
+        self.signal = None
+        self.card_back = None
+        self.soft = self.soft_texture()
         self.button_nodes = []
         self.frames = []
         self.resize()
@@ -62,6 +67,8 @@ class Display:
         self.card = None
         self.marker = None
         self.watch_status = None
+        self.signal = None
+        self.card_back = None
 
     # --- примитивы --------------------------------------------------------------
     def rect(self, x, z, w, h, color):
@@ -87,6 +94,40 @@ class Display:
         path.setScale(size)
         path.setPos(x, -.015, z)
         return node
+
+    def plated(self, *args, **kw):
+        """Текст поверх 3D-сцены: с тенью и тёмной подложкой по размеру строки (менять через put)."""
+        node = self.text(*args, **kw)
+        node.setShadow(.045, .045)
+        node.setShadowColor(0, 0, 0, .85)
+        node.setCardAsMargin(.45, .45, .22, .16)
+        node.setCardDecal(True)
+        return node
+
+    @staticmethod
+    def put(node, value):
+        """Меняет строку plated(); у пустой строки подложки нет."""
+        if node is None or node.getText() == value:
+            return
+        node.setText(value)
+        if value:
+            node.setCardColor(*PLATE)
+        else:
+            node.clearCard()
+
+    @staticmethod
+    def soft_texture():
+        """Пятно с мягкими краями — подложка карточки главы."""
+        image = PNMImage(64, 32, 4)
+        image.fill(PLATE[0], PLATE[1], PLATE[2])
+        for i in range(64):
+            for j in range(32):
+                x, y = min(i, 63 - i) / 20, min(j, 31 - j) / 9
+                x, y = min(1.0, x), min(1.0, y)
+                image.setAlpha(i, j, x * x * (3 - 2 * x) * y * y * (3 - 2 * y))
+        texture = Texture("soft plate")
+        texture.load(image)
+        return texture
 
     def btn(self, label, x, z, w, callback, hot=True, h=.102):
         button = DirectButton(parent=self.layer, pos=(x, 0, z), relief="flat", pressEffect=0,
@@ -216,14 +257,20 @@ class Display:
         self.header = self.text("", -1.68, .87, .04, MINT, mono=True)
         self.body = self.text("", -1.68, .775, .046, PAPER, wrap=1.56)
         self.text("·", 0, -.017, .068, PAPER, align=TextNode.ACenter)
-        self.hint = self.text("", 0, -.62, .051, AMBER, True, align=TextNode.ACenter)
-        self.sub = self.text("", 0, -.73, .052, PAPER, wrap=2.95, align=TextNode.ACenter)
+        self.hint = self.plated("", 0, -.60, .051, AMBER, True, align=TextNode.ACenter)
+        self.sub = self.plated("", 0, -.725, .052, PAPER, wrap=2.7, align=TextNode.ACenter)
         self.stamina = self.rect(-.2, -.09, .4, .008, (.85, .87, .8, .55))
         self.stamina.hide()
         # Подсказка по клавишам нужна только в начале смены, потом экран чистый.
         self.keybar = [self.rect(-1.77, -.89, 3.54, .12, (.02, .04, .04, .85)),
                        self.text(tr("hud_keys"), -1.67, -.957, .036, FADE, mono=True)]
         # Карточка главы (появляется при смене главы) и маркер цели.
+        back = CardMaker("card back")
+        back.setFrame(-1.5, 1.5, .04, .66)
+        self.card_back = self.layer.attachNewNode(back.generate())
+        self.card_back.setTexture(self.soft)
+        self.card_back.setTransparency(TransparencyAttrib.MAlpha)
+        self.card_back.hide()
         self.card = [self.text("", 0, .44, .05, AMBER, mono=True, align=TextNode.ACenter),
                      self.text("", 0, .3, .11, PAPER, True, align=TextNode.ACenter),
                      self.text("", 0, .18, .047, PAPER, align=TextNode.ACenter, wrap=2.5)]
@@ -253,11 +300,14 @@ class Display:
         if not text or remaining <= 0:
             for node in self.card:
                 node.setText("")
+            self.card_back.hide()
             return
         alpha = max(0.0, min(1.0, remaining / 1.5, (6.0 - remaining) / .8))
         for node, value, color in zip(self.card, text, (AMBER, PAPER, PAPER)):
             node.setText(value)
             node.setTextColor(color[0], color[1], color[2], alpha)
+        self.card_back.show()
+        self.card_back.setAlphaScale(.8 * alpha)
 
     def show_marker(self, marker):
         """Ромб над целью с расстоянием; если цель вне экрана — стрелка у края."""
@@ -288,8 +338,9 @@ class Display:
         """Вид изнутри шкафа: тёмная дверца с узкими прорезями."""
         for k in range(19):
             self.rect(-2.2, 1.02 - k * .115, 4.4, .048, (.005, .007, .008, .95))
-        self.sub = self.text("", 0, -.73, .052, PAPER, wrap=2.95, align=TextNode.ACenter)
-        self.hint = self.text(tr("hiding_leave"), 0, -.62, .046, FADE, True, align=TextNode.ACenter)
+        self.sub = self.plated("", 0, -.725, .052, PAPER, wrap=2.7, align=TextNode.ACenter)
+        self.hint = self.plated("", 0, -.60, .046, FADE, True, align=TextNode.ACenter)
+        self.put(self.hint, tr("hiding_leave"))
 
     # --- план объекта ------------------------------------------------------------------
     def map(self):
@@ -369,9 +420,12 @@ class Display:
             self.btn("E   " + tr("fix_frame"), .94, -.31, .70, app.inspect_feed, False)
         self.btn(tr("leave_console"), .94, -.42, .70, app.walk, False)
         if app.watch.active:
-            label = tr("door_key") + ":   " + (tr("door_closed") if app.site.door_closed else tr("door_open"))
+            label = "Q   " + (tr("door_closed") if app.site.door_closed else tr("door_open")).capitalize()
             self.btn(label, .94, -.56, .70, app.toggle_door, False)
-            self.watch_status = self.text(app.watch.status(), -1.56, -.75, .04, AMBER, mono=True)
+            self.watch_status = self.text(app.watch.status(), -1.56, -.735, .04, AMBER, mono=True)
+            self.signal = self.plated("", -.395, .02, .09, PAPER, True, align=TextNode.ACenter)
+        # Звуки и реплики слышны и за пультом — значит, и субтитры нужны.
+        self.sub = self.plated("", -.395, -.50, .046, PAPER, wrap=2.1, align=TextNode.ACenter)
         self.footer(tr("cctv_footer"))
 
     # --- магнитофон ----------------------------------------------------------------------

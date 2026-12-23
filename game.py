@@ -27,7 +27,7 @@ from closeup import Closeup
 from console import Console
 from events import ScriptedEvents
 from i18n import tr
-from interface import Display
+from interface import ALERT, AMBER, PAPER, Display
 from night import ROOT, SITE, Record, read, zone
 from player import Player
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
@@ -159,6 +159,8 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.accept("space", self.still)
         self.accept("r", self.compare_feed)
         self.accept("q", self.toggle_door)
+        self.accept("z", self.radio_answer, [0])     # цифры на пульте — каналы, поэтому у рации свои клавиши
+        self.accept("x", self.radio_answer, [1])
         self.accept("mouse1", self.mark_mouse)
         self.accept("enter", self.enter)
         for i in range(1, 10):
@@ -199,13 +201,15 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.keys[key] = value
 
     def number(self, i):
-        if self.watch.active and self.watch.prompt is not None and i < 2:
-            self.watch.answer(i)
-            return
         if self.mode == "cctv" and i < 4:
             self.select_feed(i)
         elif i < len(self.ui.buttons):
             self.ui.buttons[i]()
+
+    def radio_answer(self, choice):
+        """Z — номер поста, X — имя (вопрос по рации в «Последнем часе»)."""
+        if self.watch.active and self.mode in ("walk", "cctv"):
+            self.watch.answer(choice)
 
     def enter(self):
         if self.mode == "walk":
@@ -240,6 +244,10 @@ class LastShift(StoryFlow, Console, ShowBase):
     def toggle_door(self):
         """Q — рольставня караулки (с пульта или рядом с дверью)."""
         if self.mode in ("walk", "cctv"):
+            if self.watch.active and self.watch.dark:       # питания нет — опустить нечем
+                self.audio.play("contact", .5)
+                self.tell(tr("door_dead"), 4)
+                return
             self.site.set_door(not self.site.door_closed)
             if self.mode == "cctv":
                 self.page("cctv")
@@ -513,20 +521,23 @@ class LastShift(StoryFlow, Console, ShowBase):
         if self.watch.active:
             text = self.watch.status()
         self.ui.body.setText(text)
+        self.ui.body.setTextColor(*(ALERT if self.watch.alarm() else PAPER))
         self.ui.show_card(self.card_text, self.card_until - self.elapsed)
         self.ui.show_marker(self.marker() if self.settings.objective_marker and not self.hunt.active else None)
         self.ui.show_keys(self.record.index < 2)
         self.target = self.focus_station()
-        self.ui.hint.setText("[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
+        self.ui.put(self.ui.hint, "[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
+        self.ui.put(self.ui.sub, self.current_line())
+        self.ui.show_stamina(self.player.stamina, self.player.winded)
+
+    def current_line(self):
+        """Что сейчас внизу экрана: реплика, субтитр звука или подсказка."""
         voice = self.audio.caption() if self.settings.subtitles else ""
         if voice:
-            line = voice
-        elif self.elapsed < self.caption_until:
-            line = self.caption
-        else:
-            line = self.toast if self.elapsed < self.toast_until else ""
-        self.ui.sub.setText(line)
-        self.ui.show_stamina(self.player.stamina, self.player.winded)
+            return voice
+        if self.elapsed < self.caption_until:
+            return self.caption
+        return self.toast if self.elapsed < self.toast_until else ""
 
     # --- главный цикл -------------------------------------------------------------------------
     def tick(self, task):
@@ -546,7 +557,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         elif self.mode == "hide":
             self.hunt.update(dt)
             if self.ui.sub:
-                self.ui.sub.setText(self.audio.caption() or tr("hiding"))
+                self.ui.put(self.ui.sub, self.audio.caption() or tr("hiding"))
         elif self.mode == "reel":
             self.reel_tick(raw)
         elif self.mode == "closeup":
@@ -554,8 +565,13 @@ class LastShift(StoryFlow, Console, ShowBase):
         elif self.mode == "cctv":
             self.scan_tick(dt)
             self.watch.update(dt)
-            if self.watch.active and getattr(self.ui, "watch_status", None):
-                self.ui.watch_status.setText(self.watch.status())
+            if self.mode == "cctv":
+                self.ui.put(self.ui.sub, self.current_line())
+                if self.watch.active and self.ui.watch_status:
+                    self.ui.watch_status.setText(self.watch.status())
+                    self.ui.watch_status.setTextColor(*(ALERT if self.watch.alarm() else AMBER))
+                    lost = self.watch.jammed(self.channel) and not self.reference_view
+                    self.ui.put(self.ui.signal, tr("no_signal") if lost else "")
         elif self.mode == "menu":
             self.menu_scene(dt)
         self.ui.reveal(dt)

@@ -82,6 +82,9 @@ def build(config):
     for asset in config["models"]:
         source = SOURCE / asset["id"]
         work = MODELS / asset["id"]
+        if (work / "BLENDER").exists():
+            print("пропуск (модель из Blender)", asset["id"])
+            continue
         if work.exists():
             shutil.rmtree(work)
         shutil.copytree(source, work)

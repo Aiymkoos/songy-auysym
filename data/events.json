@@ -7,7 +7,7 @@
       ],
       "mains": 0.2,
       "emergency": true,
-      "ambient": 0.1,
+      "ambient": 0.12,
       "note": "сеть отключена реле Р-04, работает резерв"
     },
     {
@@ -17,7 +17,7 @@
       ],
       "mains": 0.55,
       "emergency": true,
-      "ambient": 0.16,
+      "ambient": 0.18,
       "note": "вентилятор стоит, в подвале шаги"
     },
     {
@@ -27,7 +27,7 @@
       ],
       "mains": 1.0,
       "emergency": true,
-      "ambient": 0.13,
+      "ambient": 0.15,
       "note": "финал: аварийные лампы над выходом"
     },
     {
@@ -37,7 +37,7 @@
       ],
       "mains": 0.5,
       "emergency": false,
-      "ambient": 0.12,
+      "ambient": 0.14,
       "note": "последний час: объект на резерве"
     }
   ],

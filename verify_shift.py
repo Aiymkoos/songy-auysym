@@ -79,6 +79,12 @@ def verify(a, destination):
         for _ in range(limit):
             if a.mode not in ("walk", "hide"):
                 return
+            if a.hunt.kind == "escape":
+                # Как игрок: приём засова — взгляд назад — следующий приём.
+                hunt = a.hunt
+                close = abs(a.x - hunt.pos[0]) < 12 and hunt.clock > hunt.params["delay"]
+                between = hunt.bolt * hunt.params["parts"] % 1 < .05
+                a.heading = -90.0 if close and between and hunt.still < hunt.params["hold"] else 90.0
             a.hunt.update(dt)
             a.site.update(a, dt)
         raise AssertionError("hunt did not finish in mode " + a.mode)
@@ -198,7 +204,12 @@ def verify(a, destination):
                     watch.clock = watch.calls[0] + .01
                     watch.update(.01)
                     assert watch.prompt is not None
-                    a.number(0)
+                    # За пультом цифры переключают каналы и не отвечают по рации.
+                    a.select_feed(0)
+                    a.number(1)
+                    assert a.channel == 1 and watch.prompt is not None
+                    a.walk()
+                    a.radio_answer(0)
                     assert watch.prompt is None
                     # Она у двери, рольставня опущена — стучит и уходит.
                     watch.node = ROUTE.index("door")
@@ -246,6 +257,12 @@ def verify(a, destination):
                         heading = a.heading
                         look_from(a.x, a.y, -90.0, 1.0)
                         snap("11-escape", frames=40, dt=.1)
+                        where, a.hunt.pos = a.hunt.pos, [a.x + 2.6, 0.0]
+                        a.hunt.place_figure(face=(a.x, a.y))
+                        look_from(a.x, a.y, -90.0, 0.0)
+                        snap("16-face", frames=20)
+                        a.hunt.pos = where
+                        a.hunt.place_figure()
                         look_from(a.x, a.y, heading, a.pitch)
                     a.use()
                     assert a.hunt.unbolting
@@ -349,6 +366,7 @@ def window_smoke(a, out):
         n = counters["frames"]
         if n == 10:
             a.new()
+            a.ui.quick()                       # закрыть брифинг, иначе ходьба не включится
             counters["initial_x"] = a.x
             a.keys["w"] = True
             a.audio.play("bell", .12)

@@ -39,6 +39,19 @@ vec3 detail(sampler2D tex, vec2 at){
     return c / max(mean, vec3(.05));
 }
 
+// Шум значений: пятна грязи, подтёки и лужи без текстур (координаты мира).
+float hash21(vec2 p){
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3. - 2.*f);
+    return mix(mix(hash21(i), hash21(i + vec2(1., 0.)), f.x), mix(hash21(i + vec2(0., 1.)), hash21(i + vec2(1., 1.)), f.x), f.y);
+}
+float fbm(vec2 p){ return .55*vnoise(p) + .3*vnoise(p*2.1 + 4.3) + .15*vnoise(p*4.7 + 9.1); }
+
 void main(){
     vec3 n = normalize(normal);
     vec3 eye_pos = p3d_ViewMatrixInverse[3].xyz;
@@ -58,6 +71,10 @@ void main(){
         gloss = (1. - nr.a) * .55;
         float base = world.z + (world.x > 14. && world.y > 8. ? 2.7 : 0.);
         albedo *= 1. - (1. - smoothstep(.05, 1.0, base)) * .25;   // грязь у пола
+        // Вертикальные подтёки от труб и швов и пятна сырости.
+        float streak = vnoise(vec2(p.x * 2.6, p.y * .2));
+        float damp = fbm(p * .55);
+        albedo *= 1. - .17*smoothstep(.55, .9, streak) - .12*smoothstep(.55, .85, damp);
     } else if(material == 2){                // пол: бетон, в караулке линолеум
         bool lino = world.x > guard_room.x && world.x < guard_room.y && world.y > guard_room.z && world.y < guard_room.w;
         vec2 at = p / (lino ? 2.0 : 3.0);
@@ -65,6 +82,13 @@ void main(){
         albedo = lino ? texture(lino_d, at).rgb * .8 : tint * mix(vec3(1.), detail(floor_d, at), .9);
         N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .7));
         gloss = (1. - nr.a) * (lino ? .75 : .6);
+        // Грязь и мокрые лужи на бетоне: тёмные глянцевые пятна, в которых блестят лампы.
+        float dirt = fbm(world.xy * .45);
+        albedo *= 1. - .2*smoothstep(.35, .8, dirt);
+        float puddle = lino ? 0. : smoothstep(.64, .7, fbm(world.xy * .3 + 11.7)) * (1. - smoothstep(.0, .3, abs(world.z)) * 0.);
+        albedo *= 1. - .38*puddle;
+        gloss = mix(gloss, .97, puddle);
+        N = normalize(mix(N, n, puddle));
         // Отражение окна в мокром полу.
         vec3 mirror = reflect(-V, N);
         float far_y = world.x < -8. ? 12.76 : 18.77;
@@ -75,7 +99,7 @@ void main(){
         float pane = (1. - smoothstep(half_w - .15, half_w + .18, abs(hit.x - center))) *
                      (1. - smoothstep(.65, 1.23, abs(hit.z - 2.5))) * step(.02, mirror.y) * step(2.1, world.y);
         float grazing = pow(1. - clamp(dot(V, n), 0., 1.), 3.);
-        reflection = pane * (.03 + .16*grazing) * gloss;
+        reflection = pane * (.03 + .16*grazing) * gloss + puddle * (.05 + .3*grazing);
     } else if(material == 3){                // металл: крашеный или ржавый
         vec2 at = p / 1.25;
         bool rusty = tint.r > tint.g * 1.5;
@@ -88,6 +112,7 @@ void main(){
         vec2 at = p / 2.0;
         vec4 nr = texture(ceil_nr, at);
         albedo = tint * mix(vec3(1.), detail(ceil_d, at), .9) * 1.15;
+        albedo *= 1. - .22*smoothstep(.52, .85, fbm(world.xy * .5 + 3.1));   // потёки на потолке
         N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .8));
         gloss = (1. - nr.a) * .3;
     } else {                                 // остальное: мелкое зерно

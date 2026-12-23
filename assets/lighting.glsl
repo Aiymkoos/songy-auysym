@@ -51,7 +51,7 @@ float site_gloss(vec3 N, vec3 L, vec3 V, float gloss){
 // spec — сумма бликов, lamp_near — яркость ближайшей потолочной лампы (-1, если её нет рядом).
 vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float lamp_near){
     float t = site_tone(N);
-    vec3 light = vec3(.46, .55, .6) * ambient * t * 1.5;
+    vec3 light = vec3(.5, .58, .64) * ambient * t * 1.8;
     spec = vec3(0.);
     lamp_near = -1.;
     for(int i = 0; i < 24; i++){
@@ -63,7 +63,7 @@ vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float la
         L /= max(d, .01);
         // Затухание как в запекании: 1.28 / (1 + 0.29·d²), вертикаль сжата.
         vec3 R = lamp_pos[i].xyz - P;
-        float att = 2.5 / (1. + .2*(R.x*R.x + R.y*R.y + .3*R.z*R.z));
+        float att = 2.8 / (1. + .15*(R.x*R.x + R.y*R.y + .3*R.z*R.z));
         float ndl = max(dot(N, L)*.55 + .45, 0.);
         vec3 c = lamp_col[i].rgb * lamp_col[i].a * att;
         light += c * ndl * t;
@@ -96,7 +96,10 @@ vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float la
             float facing = max(0., dot(N, -ray));
             float close = .35 + .65*smoothstep(.2, 1.6, dist);
             float shadow = torch_visibility(P, N);
-            vec3 c = torch_on * cone * shadow * 3.6 * close / (1. + .24*dist*dist) * vec3(1., .9, .74);
+            // Вблизи яркость ограничена, иначе светлая стена выгорает в белое; дальний свет почти не меняется.
+            float beam = 4. * close / (1. + .24*dist*dist);
+            beam /= 1. + .7 * beam;
+            vec3 c = torch_on * cone * shadow * beam * vec3(1., .9, .74);
             light += c * (.8*facing + .2);
             spec += c * site_gloss(N, -ray, V, gloss) * facing;
         }
@@ -113,6 +116,6 @@ vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float la
 vec3 site_darkness(vec3 color, vec3 P, vec3 eye){
     vec3 over = max(color - .72, 0.);
     color = min(color, .72) + .28 * (1. - exp(-over / .28));
-    float haze = 1. - exp(-.068 * length(P - eye));
-    return mix(color, vec3(.006, .009, .011), haze);
+    float haze = 1. - exp(-.032 * length(P - eye));
+    return mix(color, vec3(.030, .045, .052), haze);
 }

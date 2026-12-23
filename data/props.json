@@ -1,5 +1,5 @@
 {
- "note": "Модели Poly Haven (CC0), собирается скриптом tools/make_props.py. pos — x, y, z (м); h/hpr — поворот; block — [xmin, xmax, ymin, ymax] для коллизий; part/anchor/run — детали наборов (трубы, кабели, короба); lamp — светильник лампы N; feed — экран камеры N; camera — корпус камеры N; change — появляется по сюжету.",
+ "note": "Расстановка моделей предметов, собирается скриптом tools/make_props.py. pos — x, y, z (м); h/hpr — поворот; block — [xmin, xmax, ymin, ymax] для коллизий; part/anchor/run — детали наборов (трубы, кабели, короба); lamp — светильник лампы N; feed — экран камеры N; camera — корпус камеры N; change — появляется по сюжету.",
  "props": [
   {
    "model": "mounted_fluorescent_lights",
@@ -465,6 +465,21 @@
    "change": "coat"
   },
   {
+   "model": "coat_stand",
+   "pos": [
+    -20.6,
+    4.62,
+    0
+   ],
+   "h": 90,
+   "block": [
+    -20.85,
+    -20.35,
+    4.41,
+    4.86
+   ]
+  },
+  {
    "model": "security_camera_01",
    "camera": 0
   },
@@ -705,12 +720,12 @@
    "anchor": "center",
    "run": [
     [
-     0.3,
+     -1.1,
      2.4,
      3.2
     ],
     [
-     0.3,
+     -1.1,
      16.9,
      3.2
     ],
@@ -868,7 +883,6 @@
     0
    ],
    "h": 90,
-   "scale": 0.1,
    "block": [
     -5.92,
     -5.41,
@@ -1346,6 +1360,15 @@
     0
    ],
    "h": 106.7
+  },
+  {
+   "model": "plastic_crate_01",
+   "pos": [
+    -17.2,
+    8.6,
+    0
+   ],
+   "h": 14.0
   },
   {
    "model": "cardboard_box_01",

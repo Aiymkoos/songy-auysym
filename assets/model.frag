@@ -1,5 +1,5 @@
 #version 130
-// Модели Poly Haven: цвет, рельеф и «ARM»-текстура (R — затенение, G — шероховатость,
+// Модели предметов: цвет, рельеф и «ARM»-текстура (R — затенение, G — шероховатость,
 // B — металличность) с тем же освещением, что и здание.
 #pragma include "lighting.glsl"
 
@@ -34,6 +34,10 @@ void main(){
     vec3 f0 = mix(vec3(.04), base.rgb, metal);
     float ao = mix(1., arm.r, .8);
     vec3 color = diffuse * light * ao + spec * (f0 * 3. + .03) * ao;
+    // Металл отражает комнату: без этого хром и сталь были почти чёрными.
+    // Верх (потолок, лампы) светлее низа; полированное отражает сильнее.
+    float up = smoothstep(-.7, .9, reflect(-V, N).z);
+    color += f0 * metal * light * mix(.22, .85, up) * (1.05 - .55 * rough) * ao;
     color += texture(p3d_TextureEmission, uv).rgb * lamp_glow * 1.5;
     if(lamp_glow < .01) color = site_darkness(color, world, eye_pos);
     result = vec4(clamp(color, 0., 1.), 1.);
