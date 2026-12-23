@@ -24,7 +24,7 @@ from panda3d.core import (
 
 import i18n
 from lighting import Lights
-from night import DYNAMIC_BLOCKERS, PROPS, ROOT, SET, SITE, floor_z, zone
+from night import DYNAMIC_BLOCKERS, PROPS, ROOT, SET, SHUTTER, SITE, floor_z, zone
 from squeeze import bounds, sq     # комнаты сжаты: точки исходной планировки переносятся через sq()
 
 PLAYER_MASK = BitMask32.bit(0)
@@ -62,37 +62,6 @@ def card(parent, name, rect):
     node = parent.attachNewNode(maker.generate())
     node.setTwoSided(True)
     return node
-
-
-def solid_box(parent, name, w, d, h, color):
-    """Параллелепипед с нормалями (центр основания в нуле) для освещаемых предметов."""
-    data = GeomVertexData(name, GeomVertexFormat.getV3n3c4(), Geom.UHStatic)
-    vertex = GeomVertexWriter(data, "vertex")
-    normal = GeomVertexWriter(data, "normal")
-    tint = GeomVertexWriter(data, "color")
-    tris = GeomTriangles(Geom.UHStatic)
-    x, y = w / 2, d / 2
-    faces = [
-        ((0, -1, 0), [(-x, -y, 0), (x, -y, 0), (x, -y, h), (-x, -y, h)]),
-        ((1, 0, 0), [(x, -y, 0), (x, y, 0), (x, y, h), (x, -y, h)]),
-        ((0, 1, 0), [(x, y, 0), (-x, y, 0), (-x, y, h), (x, y, h)]),
-        ((-1, 0, 0), [(-x, y, 0), (-x, -y, 0), (-x, -y, h), (-x, y, h)]),
-        ((0, 0, 1), [(-x, -y, h), (x, -y, h), (x, y, h), (-x, y, h)]),
-        ((0, 0, -1), [(-x, y, 0), (x, y, 0), (x, -y, 0), (-x, -y, 0)]),
-    ]
-    for direction, corners in faces:
-        start = data.getNumRows()
-        for corner in corners:
-            vertex.addData3(*corner)
-            normal.addData3(*direction)
-            tint.addData4(*color)
-        tris.addVertices(start, start + 1, start + 2)
-        tris.addVertices(start, start + 2, start + 3)
-    geom = Geom(data)
-    geom.addPrimitive(tris)
-    node = GeomNode(name)
-    node.addGeom(geom)
-    return parent.attachNewNode(node)
 
 
 def silhouette(parent, coat=(.07, .09, .15), head=(.17, .16, .14)):
@@ -437,18 +406,9 @@ class Site:
         return rotor
 
     def build_changes(self):
-        """Предметы, которые появляются по ходу ночи (данные в data/events.json)."""
+        """Предметы, которые появляются по ходу ночи (данные в data/events.json).
+        Пальто и сапоги — обычные модели из data/props.json с полем "change"."""
         render = self.app.render
-        # Синее пальто на стуле караулки — его упоминает голос в трубке.
-        coat = render.attachNewNode("blue coat")
-        solid_box(coat, "coat back", .66, .16, .62, (.1, .15, .3, 1)).setPos(0, 0, .5)
-        solid_box(coat, "coat sleeve", .13, .13, .55, (.09, .13, .27, 1)).setPos(.3, -.08, .35)
-        solid_box(coat, "coat collar", .5, .2, .08, (.08, .11, .22, 1)).setPos(0, .02, 1.12)
-        mitten = solid_box(coat, "mitten", .09, .05, .11, (.7, .62, .45, 1))
-        mitten.setPos(-.2, -.1, .46)
-        coat.setPos(*sq(-13.9, 9.66), 0)
-        coat.hide()
-        self.changes["coat"] = coat
         # Мокрые следы от проходной до склада.
         trail = render.attachNewNode("wet footprints")
         texture = footprint_texture()
@@ -625,7 +585,7 @@ class Site:
         self.door_closed = closed
         DYNAMIC_BLOCKERS.clear()
         if closed:
-            DYNAMIC_BLOCKERS.append([-16.2, -13.8, 1.85, 2.15])
+            DYNAMIC_BLOCKERS.append(SHUTTER)
         self.app.audio.play_at("slam" if closed else "creak", Vec3(-15.0, 2.0, 1.5), .7 if closed else .9)
 
     def cable(self, top, ceiling):

@@ -844,8 +844,6 @@ class Closeup(DirectObject):
         self.held = None
 
     def wheel(self, direction):
-        if hasattr(self.stage, "wheel") and self.stage.wheel(direction):
-            return
         near = self.stage.zoom[1]
         self.distance = max(near, min(self.stage.zoom[0], self.distance - direction * .09))
 

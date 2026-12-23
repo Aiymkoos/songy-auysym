@@ -15,7 +15,7 @@ from i18n import tr
 from night import SITE, STORY
 
 VIDEO_RECT = (-1.64, .85, -.67, .70)     # левый, правый, нижний, верхний край картинки на пульте
-RETICLE_START = (-1.45, .55)              # прицел в углу кадра
+RETICLE_START = (-1.45, .48)              # прицел в углу кадра
 HIT_WIDTH = .085
 
 
@@ -110,7 +110,7 @@ class Console:
                     self.audio.play("static", .35)
                     self.feed_notice = tr("frames_match")
                     if self.ui.scan_hint:
-                        self.ui.scan_hint.setText(self.feed_notice)
+                        self.ui.put(self.ui.scan_hint, self.feed_notice)
                     return
             self.story_dialog()
         else:

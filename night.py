@@ -200,6 +200,14 @@ def floor_z(x, y):
 
 
 DYNAMIC_BLOCKERS = []   # закрытая рольставня караулки и т.п. (меняется во время игры)
+SHUTTER = (-16.2, -13.8, 1.85, 2.15)   # где опускается рольставня
+
+
+def under_shutter(x, y):
+    """Стоит ли игрок в проёме: рольставню на него опускать нельзя, он застрянет."""
+    xa, xb, ya, yb = SHUTTER
+    r = PLAYER_RADIUS
+    return xa - r < x < xb + r and ya - r < y < yb + r
 
 
 def walkable(x, y):

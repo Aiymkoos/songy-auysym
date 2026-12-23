@@ -98,6 +98,7 @@ def verify(a, destination):
         if a.mode == "closeup":
             if route == "last":
                 snap("cu-" + a.record.step["id"], frames=30)
+            a.closeup.wheel(1)                 # колёсико приближает сцену
             a.closeup.solve()
             closeups.append(a.record.step["id"] if a.record.step else "")
     a.use = use

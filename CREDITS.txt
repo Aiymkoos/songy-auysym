@@ -29,7 +29,7 @@ https://github.com/inkle/ink
 Moguri/panda3d-simplepbr — зависимость загрузчика glTF в окружении разработки.
 https://github.com/Moguri/panda3d-simplepbr
 
-Модели предметов (мебель, техника, светильники, трубы, ящики и др., 69 штук) — собственные модели проекта,
+Модели предметов (мебель, техника, светильники, трубы, ящики и др., 70 штук) — собственные модели проекта,
 созданы в Blender скриптами tools/blender/ (kit.py, models_a.py, models_b.py, models_c.py) и
 собраны для игры tools/build_models.py. Размеры предметов взяты с моделей Poly Haven, которые
 стояли в игре раньше (https://polyhaven.com, лицензия CC0), чтобы расстановка осталась прежней.

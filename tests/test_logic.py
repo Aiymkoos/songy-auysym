@@ -505,3 +505,41 @@ def test_shifter_model_has_a_standing_pose_and_a_walk_cycle():
     for pose in switch.getChildren():
         low, high = pose.getTightBounds()
         assert abs(low.z) < .01 and 1.6 < high.z < 1.8      # подошвы на полу, рост человека
+
+
+def test_mouse_wheel_only_zooms_even_if_the_scene_has_a_part_named_wheel():
+    """У телефона и задвижки есть деталь self.wheel: раньше колёсико мыши вызывало её как функцию и игра падала."""
+    from closeup import Closeup
+    cu = SimpleNamespace(stage=SimpleNamespace(zoom=(1.0, .45), wheel=object()), distance=1.0)
+    Closeup.wheel(cu, 1)
+    assert cu.distance == pytest.approx(.91)
+    for _ in range(20):
+        Closeup.wheel(cu, 1)
+    assert cu.distance == pytest.approx(.45)
+
+
+def door_app(x, y):
+    from game import LastShift
+    app = hour_app(x, y)
+    app.watch, app.said = SimpleNamespace(active=False, dark=False), []
+    app.tell = lambda text, seconds: app.said.append(text)
+    app.press_q = lambda: LastShift.toggle_door(app)
+    return app
+
+
+def test_shutter_does_not_close_on_a_player_in_the_doorway():
+    from i18n import tr
+    for y in (1.7, 2.0, 2.3):
+        app = door_app(-15.0, y)
+        app.press_q()
+        assert not app.site.door_closed and app.said == [tr("door_blocked")]
+    app.site.door_closed = True             # поднять её из проёма можно всегда
+    app.press_q()
+    assert not app.site.door_closed
+
+
+def test_accidental_q_says_how_to_open_the_shutter():
+    from i18n import tr
+    app = door_app(-15.0, .5)
+    app.press_q()
+    assert app.site.door_closed and app.said == [tr("door_shut")]

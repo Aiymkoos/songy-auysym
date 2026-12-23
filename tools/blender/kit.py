@@ -280,6 +280,8 @@ def build_materials():
     cloth("fabric_gray", "#585b5e")
     cloth("fabric_work", "#4d5f6e")
     cloth("fabric_blue", "#3a4d66")
+    cloth("wool_blue", "#2b3c60")
+    cloth("knit_cream", "#b39d6e")
     s("zinc", "#767d80", .5, .55, .08, 300., .12, "#4c4a44", dents=.12)
     s("rubber_olive", "#474a36", .5, 0., .05, 200.)
     s("lcd", "#55614c", .35, 0., .01, 300.)

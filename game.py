@@ -28,7 +28,7 @@ from console import Console
 from events import ScriptedEvents
 from i18n import tr
 from interface import ALERT, AMBER, PAPER, Display
-from night import ROOT, SITE, Record, read, zone
+from night import ROOT, SITE, Record, read, under_shutter, zone
 from player import Player
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
 from story_flow import StoryFlow
@@ -248,10 +248,17 @@ class LastShift(StoryFlow, Console, ShowBase):
                 self.audio.play("contact", .5)
                 self.tell(tr("door_dead"), 4)
                 return
-            self.site.set_door(not self.site.door_closed)
+            closing = not self.site.door_closed
+            if closing and under_shutter(self.x, self.y):
+                self.audio.play("contact", .5)
+                self.tell(tr("door_blocked"), 4)
+                return
+            self.site.set_door(closing)
             if self.mode == "cctv":
                 self.page("cctv")
                 self.ui.cameras()
+            elif closing and not self.watch.active:         # нажал случайно — подсказать, как открыть
+                self.tell(tr("door_shut"), 5)
 
     def flash(self):
         if self.mode == "walk":

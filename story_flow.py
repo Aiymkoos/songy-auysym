@@ -46,6 +46,8 @@ class StoryFlow:
         self.audio.stop_all_loops()
         self.audio.loop("rain", .3, (-21.7, 0, 1.6))
         self.site.lights.reset()
+        if self.site.door_closed:           # рольставня могла остаться опущенной с прошлой смены
+            self.site.set_door(False)
         self.player.reset()
         self.torch = True
         self.fear = 0.0

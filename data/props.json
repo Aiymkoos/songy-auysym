@@ -465,6 +465,16 @@
    "change": "coat"
   },
   {
+   "model": "blue_coat",
+   "pos": [
+    -13.9,
+    8.2,
+    0
+   ],
+   "h": 180,
+   "change": "coat"
+  },
+  {
    "model": "coat_stand",
    "pos": [
     -20.6,

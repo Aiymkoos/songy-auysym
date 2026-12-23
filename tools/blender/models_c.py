@@ -257,6 +257,61 @@ def rubber_boots():
     return r
 
 
+def _section(w, d, x, y, z, n=72, fold=0., flat=.55):
+    """Горизонтальное сечение ткани: сплюснутый овал w × d (полуразмеры); fold — глубина складок со стороны +Y."""
+    ring = []
+    for i in range(n):
+        a = math.tau * i / n
+        c, s = math.cos(a), math.sin(a)
+        px, py = w * math.copysign(abs(c) ** flat, c), d * math.copysign(abs(s) ** flat, s)
+        if s > 0:
+            t = px / w
+            py += fold * s * (math.sin(t * 9.4 + 1.) * .6 + math.sin(t * 16.3 + z * 2.) * .4)
+        ring.append((x + px, y + py, z))
+    return ring
+
+
+def blue_coat():
+    """Синее пальто на спинке кресла modern_arm_chair_01: начало координат и поворот — как у кресла.
+    Спина пальто смотрит в +Y, подол почти до пола, из левого кармана выглядывает детская варежка."""
+    r = begin("blue_coat")
+    body = []
+    for z, w, lo, hi, fold in ((.15, .375, .445, .497, .034), (.153, .385, .44, .5, .034), (.24, .375, .443, .498, .03),
+                               (.36, .36, .446, .495, .022), (.47, .345, .44, .492, .014), (.52, .34, .3, .492, .011),
+                               (.56, .338, .2, .492, .009), (.68, .34, .215, .496, .006), (.8, .346, .235, .5, .005),
+                               (.88, .345, .255, .5, .004), (.925, .325, .275, .49, .003), (.955, .27, .3, .478, .001),
+                               (.975, .19, .32, .465, 0.), (.985, .11, .345, .45, 0.)):
+        body.append(_section(w, (hi - lo) / 2, 0, (lo + hi) / 2, z, fold=fold))
+    loft(body, "wool_blue", "body")
+    # рукава висят вдоль спинки, внизу отвороты
+    for s in (-1, 1):
+        path = ((.33, .4, .1, .925, .2), (.375, .415, .078, .885, .6), (.4, .425, .07, .78, .9), (.408, .43, .064, .64, 1.),
+                (.402, .435, .06, .5, 1.), (.392, .44, .06, .4, 1.))
+        rings = [_section(w, w * (.55 + .1 * k), s * x, y, z, 28, .004, .8) for x, y, w, z, k in path]
+        loft(rings[::-1], "wool_blue", "sleeve")
+        cuff = [_section(.069 - .004 * (i in (0, 3)), .049 - .003 * (i in (0, 3)), s * (.391 + .002 * i), .44, z, 28, 0., .8)
+                for i, z in enumerate((.385, .39, .465, .47))]
+        loft(cuff, "wool_blue", "cuff")
+        cyl(.04, .002, (s * .391, .44, .3845), "black", 24, name="sleeve inside").scale = (1.2, .8, 1)
+        for k in range(2):
+            cyl(.009, .006, (s * (.391 + .066), .44 + .03 * k, .43), "black", 14, (0, R(90), 0), .002, "cuff button")
+    # воротник: отложной, внутри темно
+    neck = ((.2, .1, .958), (.196, .1, .968), (.142, .078, 1.035), (.128, .066, 1.052), (.114, .055, 1.044), (.104, .046, .985))
+    loft([_section(w, d, 0, .395, z, 48, 0., .8) for w, d, z in neck], "wool_blue", "collar")
+    cyl(.1, .002, (0, .395, .987), "black", 32, name="neck inside").scale = (1, .44, 1)
+    box((.045, .006, .02), (0, .345, 1.03), "paper", .001, 1, name="label")
+    # хлястик на спине с двумя пуговицами, шов
+    box((.34, .012, .05), (0, .505, .66), "wool_blue", .005, 2, name="half belt")
+    for s in (-1, 1):
+        cyl(.014, .008, (s * .14, .514, .66), "black", 18, (R(90), 0, 0), .003, "button")
+    # левый карман и варежка в нём
+    box((.15, .016, .055), (.25, .507, .5), "wool_blue", .006, 2, (0, 0, R(-6)), name="pocket flap")
+    sphere(.03, (.245, .52, .545), "knit_cream", (1., .42, 1.25), 18, "mitten")
+    sphere(.013, (.213, .521, .54), "knit_cream", (.9, .7, 1.5), 12, "mitten thumb")
+    box((.052, .024, .02), (.246, .52, .511), "knit_cream", .006, 2, name="mitten cuff")
+    return r
+
+
 def boombox():
     r = begin("boombox")
     box((.7, .15, .34), (0, 0, .175), "plastic_gray", .018, 3, name="body")
@@ -495,4 +550,5 @@ BATCHES = {
               "alarm_clock_01", "wall_clock", "vintage_electric_kettle"], 4),
     "small": (["plastic_thermos", "clipboard", "binder_notebook", "office_notepads", "stationery_supplies", "cigarette_pack",
                "old_gas_mask", "rubber_boots", "WetFloorSign_01"], 3),
+    "coat": (["blue_coat"], 1),
 }

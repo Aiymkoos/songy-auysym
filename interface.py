@@ -406,11 +406,12 @@ class Display:
             source = tr("source_reference")
         else:
             source = tr("source_frozen") if app.frozen else tr("source_live")
-        self.text(tr("camera_label", n=i + 1, source=source), -1.56, .60, .044, MINT, mono=True)
+        # Картинка камеры светлая: надписи поверх неё — на тёмной подложке.
+        self.put(self.plated("", -1.56, .60, .044, MINT, mono=True), tr("camera_label", n=i + 1, source=source))
         self.scan_hint = None
         if app.record.step.get("ghost") == i and not app.reference_view:
-            self.scan_hint = self.text(app.feed_notice or tr("mark_figure"), -.39, -.60, .042, AMBER, True,
-                                       align=TextNode.ACenter)
+            self.scan_hint = self.plated("", -.39, -.60, .042, AMBER, True, align=TextNode.ACenter)
+            self.put(self.scan_hint, app.feed_notice or tr("mark_figure"))
             self.text("+", app.scan_x, app.scan_z, .078, AMBER, align=TextNode.ACenter, name="reticle")
             self.reticle = self.layer.find("**/reticle")
         if app.site.reference[i]:
