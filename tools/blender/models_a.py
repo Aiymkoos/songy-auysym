@@ -117,27 +117,27 @@ def vintage_flashlight():
 def metal_office_desk():
     r = begin("metal_office_desk")
     box((2.0, .95, .04), (0, 0, .77), "wood_dark", .006, 2, name="top")
-    box((1.98, .93, .012), (0, 0, .745), "paint_green", .003, 1, name="apron")
+    box((1.98, .93, .012), (0, 0, .745), "paint_gray", .003, 1, name="apron")
     for s in (-1, 1):
         x = s * .72
-        box((.5, .85, .72), (x, 0, .36), "paint_green", .006, 2, name="pedestal")
+        box((.5, .85, .72), (x, 0, .36), "paint_gray", .006, 2, name="pedestal")
         for i in range(3):
             z = .13 + i * .22
-            box((.44, .014, .19), (x, -.43, z + .01), "paint_green", .004, 2, name="drawer")
+            box((.44, .014, .19), (x, -.43, z + .01), "paint_gray", .004, 2, name="drawer")
             box((.12, .02, .016), (x, -.447, z + .06), "chrome", .003, 1, name="handle")
             box((.03, .004, .03), (x + .14, -.44, z - .02), "black", .001, 1, name="lock")
         box((.52, .87, .03), (x, 0, .015), "paint_black", .004, 1, name="plinth")
-    box((.9, .02, .5), (0, .4, .5), "paint_green", .004, 1, name="modesty")
+    box((.9, .02, .5), (0, .4, .5), "paint_gray", .004, 1, name="modesty")
     box((.9, .4, .035), (0, -.28, .715), "paint_black", .004, 1, name="tray")
     return r
 
 
 def modern_arm_chair_01():
     r = begin("modern_arm_chair_01")
-    box((.56, .56, .13), (0, -.02, .42), "fabric_green", .045, 4, name="seat")
-    box((.6, .13, .55), (0, .35, .66), "fabric_green", .05, 4, (R(-10), 0, 0), name="back")
+    box((.56, .56, .13), (0, -.02, .42), "fabric_wine", .045, 4, name="seat")
+    box((.6, .13, .55), (0, .35, .66), "fabric_wine", .05, 4, (R(-10), 0, 0), name="back")
     for s in (-1, 1):
-        box((.13, .62, .27), (s * .345, 0, .56), "fabric_green", .04, 4, name="arm")
+        box((.13, .62, .27), (s * .345, 0, .56), "fabric_wine", .04, 4, name="arm")
         box((.14, .5, .025), (s * .345, -.02, .705), "wood_dark", .006, 2, name="arm top")
         for sy in (-1, 1):
             bar((s * .3, sy * .26, .0), (s * .34, sy * .3, .36), .02, "wood_dark", 12, name="leg")

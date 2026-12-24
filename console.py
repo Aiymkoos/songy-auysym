@@ -90,6 +90,9 @@ class Console:
                 self.transport(False)
                 self.seek_reel((x + 1.44) / 2.88 * self.reel["duration"])
             return
+        if self.mode == "photo":
+            self.photo.shoot()
+            return
         if self.mode != "cctv" or self.reference_view or self.record.step.get("ghost") != self.channel:
             return
         left, right, bottom, top = VIDEO_RECT
@@ -114,9 +117,7 @@ class Console:
                     return
             self.story_dialog()
         else:
-            idx = self.channel
-            self.ask(tr("control_frame"), SITE["cameras"][idx][1], tr("feed_" + str(idx)),
-                     [(tr("to_channels"), lambda: self.select_feed(idx))])
+            self.tell(tr("feed_" + str(self.channel)), 5)
 
     # --- магнитофон ----------------------------------------------------------------------
     def open_reel(self):
@@ -126,7 +127,7 @@ class Console:
         self.transport(True)
 
     def transport(self, playing):
-        sound = self.audio.sfx["original-reel"]
+        sound = self.audio.local("original-reel")
         sound.stop()
         self.reel_playing = playing
         if playing:
@@ -151,7 +152,7 @@ class Console:
 
     def reel_tick(self, dt):
         direction = int(self.keys.get("arrow_right", False)) - int(self.keys.get("arrow_left", False))
-        sound = self.audio.sfx["original-reel"]
+        sound = self.audio.local("original-reel")
         if direction:
             if self.reel_playing:
                 self.transport(False)

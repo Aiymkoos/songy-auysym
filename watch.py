@@ -15,6 +15,14 @@
 * по рации её голос просит назваться: верный ответ (номер поста, правило 5)
   отталкивает её, имя — подпускает к двери.
 
+Чтобы час не сводился к камерам, по расписанию (params["jobs"]) случаются поломки. Каждая
+мешает по-своему, пока её не исправят руками:
+* phone — в коридоре звонит телефон, она идёт на звук быстрее; в трубке подскажут, где она;
+* panel — в щитовой выбило реле, резерв утекает; переключённый щит возвращает заряд;
+* radio — помехи в эфире, все камеры слепнут, пока рация не настроена.
+Пока игрок занят делом, время идёт. В комнату, где он работает, она не входит, но может ждать
+в коридоре; пустой пост она находит и гасит часть резерва.
+
 После провала следующая попытка чуть легче (params["ease"]), чтобы сюжет не застревал.
 
 Параметры — поле "watch" шага last-hour в data/night.json.
@@ -25,7 +33,7 @@ import random
 from panda3d.core import Point3, Vec3
 
 from i18n import tr
-from night import floor_z, zone
+from night import NIGHT, SITE, STEP_INDEX, floor_z, zone
 from squeeze import sq
 from world import FEED_MASKS, PLAYER_MASK
 
@@ -40,6 +48,10 @@ SPOTS = {               # x, y, канал камеры (None — камеры �
 }
 SPOTS = {k: (*sq(v[0], v[1]), v[2]) for k, v in SPOTS.items()}
 GUARD_DOOR = (-15.0, 2.0)
+SIGHT = 14.0                # с какого расстояния её видно глазами
+SPACE = 3.0                 # ближе она в коридоре не появляется
+# Поломка → (задание крупным планом или None, шаг сюжета с его данными).
+JOBS = {"phone": (None, None), "panel": ("panel", "panel-reserve"), "radio": ("radio", "radio-aliya")}
 
 
 class LastHour:
@@ -52,13 +64,19 @@ class LastHour:
         self.jam = {}               # канал → время, когда помехи закончатся
         self.clock = 0.0
         self.tries = 0              # сколько раз час уже провален
+        self.taught = set()         # подсказки, которые игрок уже видел
+        self.broken = []            # что сломано сейчас: "phone", "panel", "radio"
+        self.fixed = 0              # сколько уже исправлено
+        self.tuned = 12.6           # частота, на которой осталась рация
 
     # --- запуск и конец -------------------------------------------------------------
     def start(self, tries=0):
         app = self.app
         self.tries = tries
-        self.ease = 1 + app.record.step["watch"]["ease"] * min(3, tries)
-        self.params = app.record.step["watch"]
+        self.params = dict(app.record.step["watch"])
+        if app.record.route:                # короткая версия: час быстрее, резерв расходуется живее
+            self.params.update(self.params["short"])
+        self.ease = 1 + self.params["ease"] * min(3, tries)
         self.active = True
         self.clock = 0.0
         self.power = 100.0
@@ -70,6 +88,8 @@ class LastHour:
         self.door_was = False
         self.jam = {}
         self.calls = list(self.params["calls"])
+        self.jobs = [tuple(item) for item in self.params["jobs"]]
+        self.broken, self.fixed, self.tuned = [], 0, 12.6
         self.prompt = None
         self.dark = False
         app.site.set_door(False)
@@ -80,6 +100,9 @@ class LastHour:
     def stop(self):
         self.active = False
         self.jam = {}
+        if "phone" in self.broken:
+            self.app.audio.stop_loop("ring")
+        self.broken = []
         if self.prompt is not None:         # вопрос по рации не должен висеть после конца часа
             self.prompt = None
             self.app.caption_until = 0
@@ -92,6 +115,11 @@ class LastHour:
             self.dark = False
             site.lights.end_blackout()
 
+    @property
+    def job(self):
+        """Самая срочная поломка: выбитый щит съедает резерв, он важнее остального."""
+        return "panel" if "panel" in self.broken else self.broken[0] if self.broken else None
+
     def time_text(self):
         minute = min(59, int(self.clock / self.params["duration"] * 60))
         return f"05:{minute:02d}"
@@ -101,12 +129,32 @@ class LastHour:
         text = tr("hour_status", time=self.time_text(), power=int(self.power), door=door)
         # Вторая строка одна: самое срочное из того, что происходит.
         if self.alarm():
-            text += "\n" + tr("alarm_door")
+            text += "\n" + tr("at_door_now")
         elif self.prompt is not None:
-            text += "\n" + tr("radio_keys")
+            text += "\n" + tr("radio_waits")
+        elif self.job:
+            text += "\n" + tr("job_short_" + self.job)
         elif self.watched():
             text += "\n" + tr("signal_left", n=max(1, math.ceil(self.params["hold"] - self.held)))
         return text
+
+    def key_hint(self):
+        """Клавиша, которая нужна прямо сейчас, — крупно в центре экрана."""
+        if not self.active or self.dark:
+            return tr("key_radio") if self.active and self.prompt is not None else ""
+        if self.alarm():
+            return tr("key_door_down")
+        if self.prompt is not None:
+            return tr("key_radio")
+        if self.app.site.door_closed and ROUTE[self.node] != "door":
+            return tr("key_door_up")
+        return ""
+
+    def teach(self, key, seconds=5):
+        """Подсказка по ходу игры: каждая звучит один раз, в тот момент, когда она нужна."""
+        if key not in self.taught:
+            self.taught.add(key)
+            self.app.tell(tr(key), seconds)
 
     def alarm(self):
         """Она у открытой двери — счёт идёт на секунды."""
@@ -114,21 +162,26 @@ class LastHour:
 
     def jammed(self, channel):
         """Забит ли канал помехами (для картинки на пульте и телевизоров в караулке)."""
-        return self.active and self.clock < self.jam.get(channel, 0.0)
+        return self.active and ("radio" in self.broken or self.clock < self.jam.get(channel, 0.0))
 
     def watched(self):
-        """Видит ли её сейчас игрок на пульте. Стоп-кадр, эталон и помехи не считаются."""
+        """Видит ли её сейчас игрок: на пульте (стоп-кадр, эталон и помехи не считаются) или глазами."""
         app = self.app
-        channel = SPOTS[ROUTE[self.node]][2]
+        x, y, channel = SPOTS[ROUTE[self.node]]
+        if app.mode == "walk":
+            distance = math.hypot(x - app.x, y - app.y)
+            turn = math.degrees(math.atan2(-(x - app.x), y - app.y)) - app.heading
+            return zone(app.x, app.y) == zone(x, y) and distance < SIGHT and abs((turn + 180) % 360 - 180) < 38
         return (app.mode == "cctv" and channel is not None and app.channel == channel
                 and not app.reference_view and not app.frozen and not self.jammed(channel))
 
     # --- кадр ---------------------------------------------------------------------------
     def update(self, dt):
         app = self.app
-        if not self.active or app.mode not in ("walk", "cctv"):
+        if not self.active or app.mode not in ("walk", "cctv", "closeup"):
             return
         self.clock += dt
+        self.trouble(dt)
         drain = self.params["power_drain"]
         cost = drain["base"] + (drain["cameras"] if app.mode == "cctv" else 0) + (drain["door"] if app.site.door_closed else 0)
         if app.site.door_closed and not self.door_was:
@@ -144,9 +197,13 @@ class LastHour:
             if app.mode == "cctv":
                 app.walk()
         if self.clock >= self.params["duration"]:
+            if app.mode == "closeup":
+                app.closeup.abort()
             self.survived()
             return
         self.radio(dt)
+        if self.power < 40:
+            self.teach("teach_power", 6)
         here = ROUTE[self.node]
         x, y, channel = SPOTS[here]
         if channel is None and zone(app.x, app.y) == "C" and math.hypot(app.x - x, app.y - y) < self.params["touch"]:
@@ -161,26 +218,91 @@ class LastHour:
                     app.subtitle(tr("knock_subtitle"), 3)
                     self.retreat()
             elif self.door_wait > self.params["door_grace"]:
+                if zone(app.x, app.y) != "G" and not self.dark:     # пост пуст: игрок чинит поломку
+                    self.power = max(0.0, self.power - self.params["empty_post"])
+                    app.audio.play_at("contact", Vec3(GUARD_DOOR[0], GUARD_DOOR[1], 1.5), 1.0)
+                    app.tell(tr("post_empty", n=self.params["empty_post"]), 6)
+                    self.retreat()
+                    return
                 self.active = False
                 app.caught(tr("hour_caught"))
+            elif app.mode == "closeup" and zone(app.x, app.y) == "G":
+                app.closeup.message(tr("at_door_now") + "     [ ESC ]", .5)
             return
         if self.watched():
             app.scare(.25)
+            self.teach("teach_pass" if app.mode == "walk" else "teach_look")
             self.unseen = 0
             self.held += dt
-            if self.held >= self.params["hold"]:
+            if self.held >= self.params["hold"] and app.mode == "walk":
+                app.site.lights.blackout(.5)                # свет моргнул — и её там уже нет
+                self.advance()
+            elif self.held >= self.params["hold"]:
                 self.held = 0.0
                 self.jam[channel] = self.clock + self.params["static"]
                 app.audio.play("static", .7)
-                app.subtitle(tr("signal_lost_sub"), 3)
+                app.subtitle(tr("signal_lost_sub"), 2)
+                self.teach("teach_static", 7)
             return
-        self.wait -= dt
+        self.wait -= dt * (self.params["ring_pull"] if "phone" in self.broken else 1.0)
         if self.wait <= 0:
             self.advance()
 
+    # --- поломки ------------------------------------------------------------------------
+    def trouble(self, dt):
+        """Следующая поломка по расписанию; пока щит выбит, резерв утекает."""
+        app = self.app
+        if self.jobs and self.clock >= self.jobs[0][0]:
+            job = self.jobs.pop(0)[1]
+            self.broken.append(job)
+            if job == "phone":
+                app.audio.loop("ring", .8, SITE["stations"]["phone"][1:4], station="phone")
+            elif job == "panel":
+                app.site.lights.flicker(None, 1.4, .95)
+                app.audio.play("slam", .5)
+            else:
+                app.audio.play("static", .8)
+            app.tell(tr("job_" + job), 7)
+        if "panel" in self.broken:
+            self.power -= self.params["leak"] / self.ease * dt
+
+    def repair(self, job):
+        """Игрок нажал E у сломанного прибора."""
+        app = self.app
+        kind, step_id = JOBS[job]
+        if kind is None or not app.closeup.available:
+            self.repaired(job)
+            return
+        step = NIGHT[STEP_INDEX[step_id]]
+        app.closeup.open(kind, lambda: (app.walk(), self.repaired(job)), step, urgent=True)
+
+    def repaired(self, job):
+        app = self.app
+        self.broken.remove(job)
+        self.fixed += 1
+        app.audio.play("contact", .7)
+        if job == "phone":                  # чужой голос в трубке не врёт: он говорит, где она
+            app.audio.stop_loop("ring")
+            here = ROUTE[self.node]
+            key = "where_" + ("C" if here in ("C1", "C2") else here)
+            if not app.audio.voice("say-" + key, tr(key), tr("speaker_phone")):
+                app.tell(tr(key), 5)
+            return
+        if job == "panel":
+            self.power = min(100.0, self.power + self.params["refill"])
+        app.tell(tr("job_done_" + job, n=self.params["refill"]), 5)
+
+    # --- её путь ------------------------------------------------------------------------
     def advance(self, steps=1):
         app = self.app
-        self.node = min(len(ROUTE) - 1, self.node + steps)
+        node = min(len(ROUTE) - 1, self.node + steps)
+        if ROUTE[node] == zone(app.x, app.y):               # в комнату, где игрок работает, не входит
+            node += 1
+        x, y, _ = SPOTS[ROUTE[node]]
+        if ROUTE[node] in ("C1", "C2") and math.hypot(app.x - x, app.y - y) < SPACE:
+            self.wait = 1.0                                 # не появляется вплотную к игроку
+            return
+        self.node = node
         progress = self.clock / self.params["duration"]
         self.wait = self.params["move_every"] + (self.params["move_every_end"] - self.params["move_every"]) * progress
         self.unseen += 1
@@ -191,6 +313,8 @@ class LastHour:
         here = ROUTE[self.node]
         x, y, _ = SPOTS[here]
         app.audio.play_at("step", Vec3(x, y, 1.0), 1.0)
+        if self.unseen == 2:
+            self.teach("teach_search")
         if here in ("C1", "C2"):
             app.site.lights.flicker("C", 1.0, .9)
             app.subtitle(tr("steps_corridor"), 3)
@@ -199,7 +323,7 @@ class LastHour:
             app.subtitle(tr("at_door"), 3)
 
     def retreat(self):
-        self.node = ROUTE.index(self.rng.choice(("W", "E")))
+        self.node = ROUTE.index(self.rng.choice([room for room in ("W", "E") if room != zone(self.app.x, self.app.y)]))
         self.wait = self.params["move_every"] * self.ease * max(self.params["hurry_min"], self.params["hurry"] ** self.unseen)
         self.door_wait = self.held = 0.0
         self.place()
@@ -218,10 +342,7 @@ class LastHour:
                 figure.show(mask)
             else:
                 figure.hide(mask)
-        if here in ("C1", "C2", "door"):
-            figure.show(PLAYER_MASK)
-        else:
-            figure.hide(PLAYER_MASK)
+        figure.show(PLAYER_MASK)                # глазами её видно везде, где она стоит
         site.ghost_id = "watch"
 
     # --- рация --------------------------------------------------------------------------
@@ -263,7 +384,9 @@ class LastHour:
         app = self.app
         self.stop()
         app.audio.play("bell")
-        app.ask(tr("hour_kind"), tr("hour_done_title"), tr("hour_done_body"), [(tr("catch_breath"), app.advance)])
+        app.site.lights.flicker("C", 1.6, .9)
+        app.advance()
+        app.subtitle(tr("hour_done_short"), 5)
 
     def retry(self):
         """Повтор часа с начала (после провала): каждая попытка немного легче."""

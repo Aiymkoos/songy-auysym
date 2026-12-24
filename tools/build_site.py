@@ -31,6 +31,9 @@ layout = json.loads((ROOT / "tools/site_src.json").read_text("utf-8"))
 rng = random.Random(1704)
 positions, normals, colors, uvs = [], [], [], []
 blockers, labels, lights = [], [], []
+# Преграды, которых не хватало: сквозь эти предметы игрок проходил. Добавляются после расстановки,
+# чтобы не сдвинуть случайную раскладку мелочей (координаты исходные, до сжатия комнат).
+EXTRA = []
 shadow_boxes=[]
 emergency=[]
 GLOW, EMERGENCY_LENS, SENSOR_LED, CEILING = 5, 6, 7, 8
@@ -264,9 +267,11 @@ for x in [-5.0,-3.7,-2.4,-1.1]:
 box(2.5,-8.1,.79,.95,.5,.43,steel)   # самописец на столе-модели
 box(-6.55,-6.1,0,.84,.37,1.68,steel,True);sheet(-6.55,-6.1,1.69)
 for x in (-6.7,-6.25): barrel(x,-13.4,2.62,.17,10.8,rust,"y")
+TANK_Y = 16.08      # сразу за вырезаемой полосой: после сжатия баллоны стоят вплотную к трубам вентилей
+EXTRA.append([15.88, 18.14, 12.02, 16.56])
 for x in (16.35,17,17.65):
-    barrel(x,13.5,-2.7,.46,2.3,locker)
-    barrel(x,13.5,-.4,.26,.38,steel)
+    barrel(x,TANK_Y,-2.7,.46,2.3,locker)
+    barrel(x,TANK_Y,-.4,.26,.38,steel)
     barrel(x,12.4,-1.16,.13,1.12,rust,"y")
     barrel(x,12.35,-1.16,.33,.09,red,"y")
 cabinet(21.85,10.85,-2.7,1.6,2.32)
@@ -309,7 +314,7 @@ for y in (10.4,15.2,18.5):
     for j in range(19):box(18.84+j*.079,y,-2.665,.038,.50,.021,steel)
 for x in (16.35,17.0,17.65):
     for z in (-2.35,-1.04,-.59):
-        barrel(x,13.5,z,.493,.077,rust)
+        barrel(x,TANK_Y,z,.493,.077,rust)
 for x in (-5,-3.7,-2.4,-1.1):
     for j,col in enumerate((red,yellow,leaf)):
         barrel(x-.29+j*.26,-11.685,1.98,.058,.07,col,"y")
@@ -362,7 +367,7 @@ def shelf_unit(x, y, w, d, h=1.9, along_x=True, rows=4):
             if along_x:
                 box(x + offset, y, z + .04, .07, dd * .8, tall, col, surface=4)
             else:
-                box(x, y + offset, z + .04, dd * .8, .07, tall, col, surface=4)
+                box(x, y + offset, z + .04, ww * .8, .07, tall, col, surface=4)
     blockers.append([x - ww / 2, x + ww / 2, y - dd / 2, y + dd / 2])
     shadow_boxes.append((x - ww / 2, x + ww / 2, y - dd / 2, y + dd / 2, 0, h))
 
@@ -484,17 +489,22 @@ def papers(x0, x1, y0, y1, n, z=.006):
         box(x, y, z, w, d, .003, tuple(v * drng.uniform(.75, 1) for v in paper))
 
 
+def skip(*_, **__):
+    """Вместо box(): предмет не рисуется, но случайные числа расходуются как раньше."""
+
+
 def crate_stack(x, y, n, name="ящики"):
     w = .62
     if not free(x - w / 2, x + w / 2, y - w / 2, y + w / 2, name):
         return
     z = 0
+    flat = SQ.sq_rect(x - w / 2, x + w / 2, y - w / 2, y + w / 2) is None      # стопка целиком в вырезаемой полосе
     for k in range(n):
         size = drng.uniform(.48, .6)
         h = drng.uniform(.34, .5)
-        box(x + drng.uniform(-.05, .05), y + drng.uniform(-.05, .05), floor(x, y) + z, size, size * drng.uniform(.8, 1), h,
+        (skip if flat else box)(x + drng.uniform(-.05, .05), y + drng.uniform(-.05, .05), floor(x, y) + z, size, size * drng.uniform(.8, 1), h,
             drng.choice([(.56, .44, .29), (.63, .53, .37), (.48, .40, .27)]), surface=4)
-        box(x, y - size * .45, floor(x, y) + z + h * .35, .22, .01, .12, paper)
+        (skip if flat else box)(x, y - size * .45, floor(x, y) + z + h * .35, .22, .01, .12, paper)
         z += h
     solid(x - w / 2, x + w / 2, y - w / 2, y + w / 2)
 
@@ -590,18 +600,23 @@ if free(-19.75, -19.05, 7.8, 8.6, "столик"):
         barrel(-19.4 + dx, 8.2 + dy, .48, .045, .095, (cream, red, leaf)[k])
     box(-19.45, 8.0, .485, .32, .45, .01, paper)                               # газета
     solid(-19.75, -19.05, 7.8, 8.6)
-# Рабочий стол посередине: архивные коробки, папки, бумаги.
+# Рабочий стол с архивными коробками: слева от прохода к пульту.
 if free(-16.7, -14.3, 5.05, 6.15, "архивный стол"):
-    box(-15.5, 5.6, .86, 2.3, 1.0, .05, (.30, .25, .19), True)               # старый стол, тёмный шпон
+    blockers.append([-16.7, -14.3, 5.05, 6.15])          # прежнее место: от него зависит раскладка остальных мелочей
+    tx, ty = -17.55, 7.9
+    box(tx, ty, .86, 1.9, .9, .05, (.30, .25, .19))                           # старый стол, тёмный шпон
     for a in (-1, 1):
         for b in (-1, 1):
-            box(-15.5 + a * 1.05, 5.6 + b * .42, 0, .06, .06, .86, steel)
+            box(tx + a * .87, ty + b * .38, 0, .06, .06, .86, steel)
     for k in range(5):
-        box(-16.4 + k * .42, 5.75, .91, .34, .28, drng.uniform(.08, .3), drng.choice([(.56, .44, .29), (.2, .28, .42), (.45, .16, .12)]), surface=4)
-    sheet(-15.0, 5.45, .915)
-    sheet(-15.8, 5.4, .916)
-    simple_chair(-15.9, 4.6, 0)
-    simple_chair(-14.6, 6.55, 200)
+        box(tx - .74 + k * .37, ty + .22, .91, .32, .28, drng.uniform(.08, .3), drng.choice([(.56, .44, .29), (.2, .28, .42), (.45, .16, .12)]), surface=4)
+    sheet(tx + .45, ty - .18, .915)
+    sheet(tx - .35, ty - .2, .916)
+    simple_chair(tx - .3, ty - .85, 180)
+    simple_chair(tx + .5, ty + .8, 20)
+    EXTRA.append([tx - .95, tx + .95, ty - .45, ty + .45])
+    EXTRA.append([tx - .52, tx - .08, ty - 1.08, ty - .4])
+    EXTRA.append([tx + .28, tx + .72, ty + .4, ty + 1.03])
 # Картотека у восточной стены и коробки у двери.
 for k, y in enumerate((9.2, 9.75, 10.3)):
     if free(-9.6, -9.05, y - .27, y + .27, "картотека"):
@@ -805,8 +820,9 @@ def put(model, x, y, h=0.0, z=None, **extra):
 def drum_cluster(x, y):
     n = frng.choice((1, 2, 3))
     spots = [(0, 0), (.58, .12), (.25, .55)]
+    cx, cy = .29 * (n > 1), (0, .06, .275)[n - 1]          # середина группы: по ней ставится преграда
     for k in range(n):
-        dx, dy = spots[k]
+        dx, dy = spots[k][0] - cx, spots[k][1] - cy
         put(frng.choice(("Barrel_01", "barrel_03", "Barrel_02")), x + dx, y + dy, frng.uniform(0, 360))
     return (.6 + .58 * (n > 1), .6 + .55 * (n > 2))
 
@@ -875,9 +891,9 @@ def file_boxes(x, y):
 def pipe_stack(x, y):
     z = floor(x, y)
     for k in range(3):
-        barrel(x - .3 + k * .26, y, z + .08, .08, 1.5, steel, "y", 8)
-    barrel(x - .17, y, z + .22, .08, 1.5, rust, "y", 8)
-    barrel(x + .09, y, z + .22, .08, 1.5, steel, "y", 8)
+        barrel(x - .3 + k * .26, y - .75, z + .08, .08, 1.5, steel, "y", 8)
+    barrel(x - .17, y - .75, z + .22, .08, 1.5, rust, "y", 8)
+    barrel(x + .09, y - .75, z + .22, .08, 1.5, steel, "y", 8)
     return (.9, 1.5)
 
 
@@ -989,6 +1005,15 @@ def moved(x, y, pad=.3):
     return round(nx, 3), round(ny, 3)
 
 
+EXTRA += [
+    [-18.3, -12.9, 12.45, 13.0], [-17.05, -15.1, 12.2, 13.0],     # караулка: подоконник и батарея под окном
+    [-.6, 6.6, 18.45, 19.0],                                      # склад: подоконник
+    [4.6, 5.0, -6.4, -3.45], [-8.0, -7.5, -11.5, -10.15],          # щитовая: щитки на стенах
+    [16.42, 18.18, 19.4, 20.0],                                   # подвал: дверь Камеры-0
+    [8.35, 10.85, -2.0, -1.68], [-18.9, -18.3, -2.0, -1.6],       # коридор: табель и телефон
+    [-22.0, -21.6, -1.2, 1.2],                                    # коридор: наружная дверь
+]
+blockers += EXTRA
 lights = [(*moved(x, y), z, t) for x, y, z, t in lights]
 task_lights = [(*moved(x, y), z, t) for x, y, z, t in task_lights]
 labels[:] = [[l[0], *moved(l[1], l[2]), *l[3:]] for l in labels]

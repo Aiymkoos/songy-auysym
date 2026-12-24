@@ -1,24 +1,39 @@
-"""Звук: фоновые петли, позиционные (3D) звуки, голос рации и субтитры.
+"""Звук: музыка, фоновые петли, позиционные (3D) звуки, голос рации и субтитры.
 
 * Обычные звуки (интерфейс, шаги игрока) проигрываются как 2D.
 * Звуки окружения (стуки, хлопки, звонок телефона, шёпот) загружаются
   второй копией через Audio3DManager и звучат из точки в пространстве:
   громкость зависит от расстояния, а стерео — от поворота головы.
+* Файлы step_1, step_2 … — варианты одного звука: они чередуются и не повторяются подряд.
+* Музыка меняется плавно: какая тема нужна сейчас, решает Game.music().
+* Файл с кодом языка (voice-1.kk) заменяет общий, когда игра идёт на этом языке.
 * Голосовые реплики сопровождаются субтитрами: текст делится на фразы,
   и время каждой фразы пропорционально её длине.
 """
+import random
 import re
 
 from direct.showbase.Audio3DManager import Audio3DManager
 
+import i18n
 from night import ROOT
 from world import filename
 
 # Звуки, у которых есть 3D-копия.
 SPATIAL = ("knocks", "slam", "step", "step-metal", "whisper", "ring", "buzz",
            "creak", "beep", "static", "rain", "stinger")
+# До скольких метров звук не слабеет: телефон и стук должны доставать через весь коридор.
+REACH = {"ring": 6.0, "slam": 3.0, "knocks": 2.5, "beep": 2.5}
 # Фоновые петли и их громкость управляются из главного цикла.
-AMBIENT = ("plant", "drain", "pursuit", "hum", "heart", "breath")
+AMBIENT = ("plant", "drain", "hum", "heart", "breath")
+# Музыка: тема -> (повторять ли, секунд на нарастание, секунд на затихание).
+MUSIC = {
+    "music-menu": (True, 2.5, 2.5), "music-night": (True, 6.0, 5.0), "music-hour": (True, 3.0, 2.0),
+    "music-chase": (True, .5, 2.5), "end-normal": (False, .1, 2.0), "end-breach": (False, .1, 2.0),
+    "end-last": (False, .1, 2.0),
+}
+UNDER_VOICE = .3        # во сколько раз музыка тише, пока говорят
+VARIANT = re.compile(r"_\d+$")
 
 SENTENCE = re.compile(r"(?<=[.!?…»])\s+")
 
@@ -35,21 +50,38 @@ def split_caption(text, duration):
     return lines
 
 
+def sound_files():
+    """Имя звука -> файл. Новые записи (.ogg) важнее старых (.wav); варианты step_1… заменяют одиночный step."""
+    folder = ROOT / "assets"
+    files = {path.stem: path for kind in ("*.wav", "*.ogg") for path in sorted(folder.glob(kind))}
+    for name in [VARIANT.sub("", n) for n in files if VARIANT.search(n)]:
+        files.pop(name, None)
+    return files
+
+
 class Audio:
     def __init__(self, app):
         self.app = app
         self.master = 0.75
         self.sfx = {}
-        for path in sorted((ROOT / "assets").glob("*.wav")):
-            self.sfx[path.stem] = app.loader.loadSfx(filename(path))
+        self.variants = {}       # "step" -> ["step_1", "step_2", ...]
+        self.last = {}           # какой вариант звучал в прошлый раз
+        self.rng = random.Random()
+        files = sound_files()
+        for name, path in files.items():
+            self.sfx[name] = app.loader.loadSfx(filename(path))
+            if VARIANT.search(name):
+                self.variants.setdefault(VARIANT.sub("", name), []).append(name)
         self.space = Audio3DManager(app.sfxManagerList[0], app.camera)
         self.space.setDistanceFactor(1.0)
         self.space.setDropOffFactor(0.42)
         self.spatial = {}
         self.anchors = {}
-        for name in SPATIAL:
-            if name in self.sfx:
-                sound = self.space.loadSfx(filename(ROOT / "assets" / (name + ".wav")))
+        for name, path in files.items():
+            group = VARIANT.sub("", name.split(".")[0])
+            if group in SPATIAL:
+                sound = self.space.loadSfx(filename(path))
+                self.space.setSoundMinDistance(sound, REACH.get(group, 1.0))
                 anchor = app.render.attachNewNode("sound " + name)
                 self.space.attachSoundToObject(sound, anchor)
                 self.spatial[name] = sound
@@ -64,11 +96,33 @@ class Audio:
         self.voice_sound = None
         self.voice_lines = []
         self.voice_clock = 0.0
+        self.voice_end = 0.0
         self.voice_speaker = ""
+        self.music = {name: 0.0 for name in MUSIC if name in self.sfx}      # тема -> громкость сейчас
+        self.music_started = set()
+        for name in self.music:
+            self.sfx[name].setLoop(MUSIC[name][0])
+
+    # --- выбор файла ------------------------------------------------------------
+    def pick(self, name):
+        """Имя файла: версия для текущего языка или следующий вариант звука."""
+        local = f"{name}.{i18n.current}"
+        if local in self.sfx:
+            return local
+        names = self.variants.get(name)
+        if not names:
+            return name
+        choice = self.rng.choice([n for n in names if n != self.last.get(name)] or names)
+        self.last[name] = choice
+        return choice
+
+    def local(self, name):
+        """Звук на языке игры (например, катушка с казахской фразой)."""
+        return self.sfx.get(self.pick(name))
 
     # --- одиночные звуки ------------------------------------------------------
     def play(self, name, volume=1.0, rate=1.0):
-        sound = self.sfx.get(name)
+        sound = self.sfx.get(self.pick(name))
         if sound:
             sound.setPlayRate(rate)
             sound.setVolume(volume * self.master)
@@ -76,11 +130,12 @@ class Audio:
 
     def play_at(self, name, position, volume=1.0, rate=1.0):
         """Звук из точки пространства (если 3D-копии нет — обычный)."""
-        sound = self.spatial.get(name)
+        copy = self.pick(name)
+        sound = self.spatial.get(copy)
         if not sound:
             self.play(name, volume, rate)
             return
-        self.anchors[name].setPos(position)
+        self.anchors[copy].setPos(position)
         sound.setPlayRate(rate)
         sound.setVolume(volume * self.master)
         sound.play()
@@ -114,17 +169,20 @@ class Audio:
             self.stop_loop(name)
 
     # --- голос и субтитры ---------------------------------------------------------
-    def voice(self, name, text, speaker=""):
+    def voice(self, name, text="", speaker=""):
+        """Говорит реплику; возвращает её длину (0, если записи на этом языке нет)."""
         self.stop_voice()
-        sound = self.sfx.get(name)
+        sound = self.local(name)
         if not sound:
-            return
+            return 0.0
         sound.setVolume(0.95 * self.master)
         sound.play()
         self.voice_sound = sound
         self.voice_clock = 0.0
         self.voice_speaker = speaker
         self.voice_lines = split_caption(text, max(1.0, sound.length() - 0.4))
+        self.voice_end = sound.length() + .2
+        return sound.length()
 
     def stop_voice(self):
         if self.voice_sound:
@@ -139,12 +197,34 @@ class Audio:
                 return (self.voice_speaker + ":  " if self.voice_speaker else "") + text
         return ""
 
+    # --- музыка -----------------------------------------------------------------
+    def update_music(self, dt, theme, level):
+        """Плавно ведёт к нужной теме; закончившие темы останавливаются и начнутся с начала."""
+        if self.voice_sound:
+            level *= UNDER_VOICE
+        for name, now in self.music.items():
+            repeat, rise, fall = MUSIC[name]
+            goal = level if name == theme else 0.0
+            step = dt / (rise if goal > now else fall)
+            now = min(goal, now + step) if goal > now else max(goal, now - step)
+            self.music[name] = now
+            sound = self.sfx[name]
+            if now > 0:
+                sound.setVolume(now * self.master)
+                if name not in self.music_started:
+                    self.music_started.add(name)
+                    sound.play()
+            elif name in self.music_started and name != theme:
+                self.music_started.discard(name)
+                sound.stop()
+
     # --- кадр ------------------------------------------------------------------
-    def update(self, dt, ambient_levels, focus):
-        """ambient_levels — громкости фоновых петель, focus — множитель (пауза/меню тише)."""
+    def update(self, dt, ambient_levels, focus, music=(None, 0.0)):
+        """ambient_levels — громкости фоновых петель, focus — множитель (пауза/меню тише), music — (тема, громкость)."""
+        self.update_music(dt, *music)
         if self.voice_sound:
             self.voice_clock += dt
-            if self.voice_clock > (self.voice_lines[-1][1] + 0.6 if self.voice_lines else 0):
+            if self.voice_clock > self.voice_end:
                 self.voice_sound = None
                 self.voice_lines = []
         for name in AMBIENT:

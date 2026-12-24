@@ -262,7 +262,7 @@ def process(name, fn):
     ratio = align(name, joined)
     lo, hi = bounds(joined)
     size = max(hi - lo)
-    res = 128 if DRAFT else (512 if size < .5 else 1024)
+    res = 128 if DRAFT else (512 if size < .5 else 2048 if size > 5 else 1024)
     for ob in joined:
         ob.select_set(True)
     bpy.context.view_layer.objects.active = joined[0]

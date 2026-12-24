@@ -38,6 +38,10 @@ for _case in CASES:
     _case["gate_index"] = STEP_INDEX[_case["gate"]] if isinstance(_case["gate"], str) else _case["gate"]
 STORY_FINGERPRINT = hashlib.sha1("|".join(step["id"] for step in NIGHT).encode()).hexdigest()[:12]
 START_POS = [-20.6, 0.15, -90.0, 0.0]   # у проходной, лицом в коридор
+# Короткая версия на 4–6 минут: те же шаги сюжета, но только главные механики.
+SHORT_ROUTE = [STEP_INDEX[key] for key in
+               ("feed-ghost-warehouse", "phone-bird", "board-second", "last-hour", "radio-handover", "log-final", "exit")]
+SHORT_FLAGS = ["original"]              # катушка с записью уже у игрока (об этом говорит брифинг)
 
 
 def ending(flags):
@@ -56,6 +60,7 @@ def step_index(step_id):
 
 class Record:
     """Состояние одной смены."""
+    route = None        # короткая версия: номера её шагов; в сохранение не входит
 
     def __init__(self):
         self.index = 0             # номер текущего шага сюжета
@@ -67,6 +72,19 @@ class Record:
         self.finished = False
         self.events = []           # сработавшие страшные события
 
+    @classmethod
+    def short(cls):
+        """Смена короткой версии."""
+        record = cls()
+        record.route = SHORT_ROUTE
+        record.index = SHORT_ROUTE[0]
+        record.flags = list(SHORT_FLAGS)
+        return record
+
+    def past(self):
+        """Уже пройденные шаги."""
+        return [NIGHT[i] for i in self.route or range(len(NIGHT)) if i < self.index]
+
     @property
     def step(self):
         return NIGHT[self.index]
@@ -77,10 +95,14 @@ class Record:
 
     @property
     def case(self):
-        """Открытое расследование на текущем шаге или None."""
+        """Открытое расследование на текущем шаге или None (в короткой версии дел нет)."""
+        if self.route:
+            return None
         return next((c for c in CASES if c["gate_index"] == self.index and c["id"] not in self.closed), None)
 
     def passed(self, step_id):
+        if self.route and STEP_INDEX[step_id] not in self.route:
+            return False
         return self.index > STEP_INDEX[step_id] or self.finished
 
     def tasks(self):
@@ -125,6 +147,8 @@ class Record:
         self.notes.append([self.chapter[1] + " / " + step["title"], text])
         if self.index == len(NIGHT) - 1:
             self.finished = True
+        elif self.route:
+            self.index = next(i for i in self.route if i > self.index)
         else:
             self.index += 1
 
@@ -223,3 +247,15 @@ def walkable(x, y):
         if abs(y - boundary) < r + .09 and xa - r < x < xb + r and abs(x - door) > DOOR_HALF_WIDTH - r:
             return False
     return not any(xa - r < x < xb + r and ya - r < y < yb + r for xa, xb, ya, yb in SET["blockers"])
+
+
+def nearest_walkable(x, y):
+    """Ближайшая свободная точка: в старом сохранении игрок мог стоять там, где теперь мебель."""
+    if walkable(x, y):
+        return x, y
+    for ring in range(1, 40):
+        spots = [(x + math.cos(a * math.pi / 8) * ring * .1, y + math.sin(a * math.pi / 8) * ring * .1) for a in range(16)]
+        for spot in spots:
+            if walkable(*spot):
+                return spot
+    return START_POS[0], START_POS[1]

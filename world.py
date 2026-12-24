@@ -23,6 +23,8 @@ from panda3d.core import (
 )
 
 import i18n
+from intro import YARD
+from yard import Yard
 from lighting import Lights
 from night import DYNAMIC_BLOCKERS, PROPS, ROOT, SET, SHUTTER, SITE, floor_z, zone
 from squeeze import bounds, sq     # комнаты сжаты: точки исходной планировки переносятся через sq()
@@ -38,6 +40,7 @@ TV_SCREEN = ((-.182, .182, -.148, .148), (-.072, -.214, .238))   # рамка и
 TORCH_OFFSET = (.24, .05, -.24)   # фонарь в руке: правее и ниже глаз — так видны тени
 # Где стоит фигура на каждом канале камеры (шаги с полем "ghost").
 GHOST_SPOTS = [(*sq(x, y), z) for x, y, z in ((-15.6, 8.45, 0), (4.5, 10.3, 0), (-3.5, -9.6, 0), (18.5, 11, -2.7))]
+MENU_ACTOR = ("shifter", -2.6, .2, 90, None)      # стоит в конце коридора на главном экране
 POSTERS = [
     ("ears", -18.8, 12.86, 1.95, .91, 1.21, 0),
     ("shift", -20.87, 7.3, 2.13, .98, 1.31, 90),
@@ -205,6 +208,7 @@ class Site:
         self.node.setLightOff()
         render.setShaderInput("emissive", 0.0)
         render.setShaderInput("lamp_glow", 0.0)
+        render.setShaderInput("haze", Vec4(.036, .037, .045, .032))
         render.setShaderInput("tick", 0.0)
         render.setShaderInput("torch_pos", Vec3(0))
         render.setShaderInput("torch_dir", Vec3(0, 1, 0))
@@ -244,9 +248,9 @@ class Site:
         self.visitor = self.figure()
         self.visitor.hide()
         self.menu_figure = self.figure()          # стоит в конце коридора на главном экране
-        self.menu_figure.setPos(-2.6, .2, 0)
-        self.menu_figure.setH(90)
         self.menu_figure.hide()
+        self.actors = {"shifter": self.menu_figure, "stranger": self.figure(kind="stranger")}     # кто играет в сценах
+        self.actors["stranger"].hide()
         self.phantom = Phantom(self, self.figure())
         self.double = self.figure(tint=(.62, .78, .62, 1), kind="stranger")
         self.double.hide()
@@ -256,6 +260,7 @@ class Site:
         self.build_cctv()
         self.build_props()
         self.build_door()
+        self.yard = Yard(self)
         self.take_reference()
         self.build_torch_shadow()
         self.build_filter()
@@ -722,6 +727,19 @@ class Site:
                 else:
                     self.visitor.hide(mask)
 
+    def show_actor(self, actor):
+        """Ставит в кадр меню или сцены нужную фигуру: (кто, x, y, поворот, путь) или None."""
+        for who, node in self.actors.items():
+            if actor and actor[0] == who:
+                _, x, y, h, path = actor
+                node.setPos(x, y, 0)
+                node.setH(h)
+                self.pose(node, path)
+                self.yard.light(node) if y > YARD[1] - 20 else self.yard.unlight(node)
+                node.show()
+            else:
+                node.hide()
+
     def sensor_alarm(self, seconds):
         self.sensor_until = self.clock + seconds
 
@@ -763,10 +781,11 @@ class Site:
             self.door.setZ(2.9 * (1.0 - self.door_level))
         self.phantom.update(app, dt)
         self.twitch(dt)
-        if app.mode == "menu":
-            self.menu_figure.show()
-        else:
-            self.menu_figure.hide()
+        self.show_actor(MENU_ACTOR if app.mode == "menu" else app.intro.figure)
+        shot = app.intro.shot
+        self.yard.update(dt, bool(shot and shot.start[1] > YARD[1] - 20))
+        if app.player.body is not None and app.mode in ("menu", "intro", "ending"):
+            app.player.body.hide()          # камера уходит в сторону: тело героини не должно попасть в кадр
         # Двойник игрока на канале 01 (шаг «Дежурная на записи»).
         if app.record.step.get("double") and app.mode == "cctv":
             self.double.setPos(app.x, app.y - .35, 0)
@@ -789,7 +808,7 @@ class Site:
         phase = app.events.phase(index)
         self.lights.update(dt, mains=phase.get("mains", 1.0), emergency=phase.get("emergency", False),
                            ambient=phase.get("ambient", .15))
-        torch_on = app.torch_level if app.mode == "walk" else 0.0
+        torch_on = app.torch_level if app.mode in ("walk", "photo") else float(app.intro.torch)
         render.setShaderInput("torch_pos", self.torch_cam.getPos(render))
         render.setShaderInput("torch_dir", app.camera.getQuat(render).getForward())
         render.setShaderInput("torch_on", torch_on)

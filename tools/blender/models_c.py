@@ -102,7 +102,7 @@ def vintage_electric_kettle():
 
 def plastic_thermos():
     r = begin("plastic_thermos")
-    cyl(.055, .28, (0, 0, .15), "plastic_green" if False else "paint_green", 28, bev=.004, name="body")
+    cyl(.055, .28, (0, 0, .15), "plastic_green" if False else "paint_red", 28, bev=.004, name="body")
     cyl(.058, .06, (0, 0, .3), "black", 28, name="cap")
     sphere(.058, (0, 0, .3), "black", (1, 1, .35), 28, "cap dome")
     wire([(.055, 0, .26), (.09, 0, .22), (.09, 0, .14), (.055, 0, .1)], .008, "black", name="handle")

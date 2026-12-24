@@ -1,16 +1,25 @@
-"""Сюжетная часть игры: осмотр точек, документы, расследования, финалы.
+"""Сюжетная часть игры: осмотр точек, сцены, расследования, финалы.
 
 Класс StoryFlow — «примесь» (mixin) к главному классу LastShift: методы
 пользуются его состоянием (self.record, self.ui, self.audio, ...).
-Сюжет идёт по шагам data/night.json; на некоторых шагах открывается
-расследование из data/cases.json — тогда нужно собрать три улики и
-выбрать верный вывод в журнале.
+Сюжет идёт по шагам data/night.json. Вместо окон с текстом шаг показывают:
+задание крупным планом (closeup), сцена с одной строкой и ответами (intro)
+или просто голос с субтитром. Полный текст шага остаётся в журнале [J].
+На некоторых шагах открывается расследование из data/cases.json — тогда нужно
+сфотографировать три улики (photo) и выбрать верный вывод в журнале.
 """
-import i18n
+import re
+
 from i18n import tr
-from night import NIGHT, SITE, STORY, Record, ending
+from intro import look_at
+from night import NIGHT, SITE, STORY, Record, ending, nearest_walkable
 
 ENDING_ORDER = ("normal", "breach", "last")
+# Шаги, у которых есть своя сцена (intro.SHOTS); остальные показывают взгляд на предмет (intro.look_at).
+SCENES = {"feed-ghost-warehouse": "ghost", "feed-ghost-switchroom": "ghost-relay", "feed-ghost-self": "ghost-self",
+          "seal-original": "reel", "phone-bird": "call", "radio-handover": "handover", "log-final": "archive"}
+ROOMS = "GWET"                                                      # помещение по номеру канала
+REPLIES = {"phone-bird": ("say-reply_bird", "say-reply_echo")}      # ответы, записанные голосом
 
 
 class StoryFlow:
@@ -24,13 +33,30 @@ class StoryFlow:
             self.new()
 
     def new(self):
-        """Брифинг перед сменой: кто вы, что случилось и что делать."""
+        """Вступление перед сменой: где вы, что случилось и чего нельзя делать."""
         def start():
             self.record = Record()
+            self.photo.prints.clear()
             self.restore()
             self.show_chapter()
             self.tell(tr("arrival"), 7)
-        self.ask(tr("brief_kind"), tr("brief_title"), tr("brief_body"), [(tr("brief_go"), start)], small=True, paper=True)
+        self.prologue("full", Record(), start)
+
+    def prologue(self, kind, record, start):
+        """Сцена вступления идёт на фоне поста в том виде, в каком начнётся смена."""
+        self.record = record
+        self.site.lights.reset()
+        self.intro.start(kind, start)
+
+    def new_short(self):
+        """Короткая версия: своё вступление и шесть шагов; сохранение полной смены не меняется."""
+        def start():
+            self.record = Record.short()
+            self.restore()
+            self.show_chapter()
+            self.audio.play("bell")
+            self.tell(tr("short_start"), 9)
+        self.prologue("short", Record.short(), start)
 
     def resume_save(self):
         if self.saved:
@@ -40,6 +66,7 @@ class StoryFlow:
     def restore(self):
         """Ставит игрока в сохранённую точку и сбрасывает временное состояние."""
         self.x, self.y, self.heading, self.pitch = self.record.pos
+        self.x, self.y = nearest_walkable(self.x, self.y)
         self.hunt.stop(done=False)
         self.hunt.done_step = None
         self.events.reset()
@@ -61,6 +88,9 @@ class StoryFlow:
         case = record.case
         self.audio.play("contact", .55)
         self.audio.stop_station(key)
+        if self.watch.active and key in self.watch.broken:
+            self.watch.repair(key)
+            return
         if self.hunt.active:
             if key == "locker" and self.hunt.kind == "basement":
                 self.hunt.enter_locker()
@@ -71,14 +101,11 @@ class StoryFlow:
             if key == "log":
                 self.case_verdict(case)
             else:
-                _, title, body = next(item for item in case["items"] if item[0] == key)
-
                 def stamp():
                     record.collect(key)
                     self.save()
                     self.walk()
-                self.ask(tr("case") + " " + case["id"] + "   /   " + case["title"].upper(), title, body,
-                         [(tr("add_evidence"), stamp)], paper=True)
+                self.photo.aim(key, stamp)
             return
         if key == "door":
             self.toggle_door()
@@ -88,8 +115,7 @@ class StoryFlow:
             return
         if case and key == "log":
             missing = ", ".join(SITE["stations"][s][0] for s in record.tasks())
-            self.ask(tr("case") + " " + case["id"], case["title"],
-                     case["intro"] + "\n\n" + tr("remaining", items=missing), [(tr("to_round"), self.walk)])
+            self.tell(tr("remaining", items=missing), 6)
             return
         if not case and key == record.step["st"]:
             self.story_dialog()
@@ -99,14 +125,19 @@ class StoryFlow:
         elif key == "log":
             self.notes()
         else:
-            last = next((step for step in reversed(NIGHT[:record.index]) if step["st"] == key), None)
-            if last:
-                self.ask(tr("reinspect"), SITE["stations"][key][0], record.narration(last), [(tr("return"), self.walk)])
-            else:
+            last = next((step for step in reversed(record.past()) if step["st"] == key), None)
+            if not last or not self.say_line(last):
                 self.tell(tr("inspected"))
 
     # --- расследования -------------------------------------------------------------------
+    def case_opened(self, case):
+        """Новое расследование: карточка на экране, дальше ведут метки у улик."""
+        self.audio.play("bell")
+        self.card_text = (tr("case") + " " + case["id"], case["title"], tr("case_card"))
+        self.card_until = self.elapsed + 6.0
+
     def case_verdict(self, case, error=False):
+        """Три снимка на столе и один вопрос."""
         def choose(i):
             if i != case["correct"]:
                 self.audio.play("static", .5)
@@ -116,42 +147,33 @@ class StoryFlow:
             self.save()
             self.audio.play("contact")
             if self.record.step["st"] == "log":
-                action = (tr("write_record"), self.story_dialog)
+                self.story_dialog()
             else:
-                action = (tr("continue_round"), self.walk)
-            self.ask(tr("case") + " " + case["id"] + "   /   " + tr("closed"), case["title"], case["hint"], [action])
-        answers = [(s, lambda i=i: choose(i)) for i, s in enumerate(case["options"])]
-        answers.append((tr("reread"), lambda: self.case_file(case)))
-        self.ask(tr("expertise") + "   /   " + case["id"], case["title"],
-                 (tr("wrong_version") + "\n\n" if error else "") + case["question"], answers, paper=True)
-
-    def case_file(self, case):
-        def inspect(title, body):
-            self.ask(tr("appendix") + "   /   " + case["id"], title, body,
-                     [(tr("to_testimony"), lambda: self.case_file(case))], paper=True)
-        entries = [(title, lambda t=title, b=body: inspect(t, b)) for _, title, body in case["items"]]
-        entries.append((tr("back_to_verdict"), lambda: self.case_verdict(case)))
-        self.ask(tr("case") + "   /   " + case["id"], tr("testimony"), case["intro"], entries, paper=True)
+                self.walk()
+                self.tell(case["hint"], 7)
+        self.page("dialog")
+        cards = [(self.photo.prints.get((case["id"], item[0])), tr(f"note_{case['id']}_{item[0]}")) for item in case["items"]]
+        self.ui.verdict(tr("expertise") + "   /   " + case["id"] + "   /   " + case["title"], case["question"], cards,
+                        [(s, lambda i=i: choose(i)) for i, s in enumerate(case["options"])],
+                        tr("wrong_version") if error else "")
 
     # --- документы ---------------------------------------------------------------------------
     def eleventh_rule(self):
         return next((step for step in NIGHT if step.get("eleventh")), None)
 
     def rules_page(self, page, done):
-        """Инструкция: 2 листа по 5 правил; третий лист (11-е правило) — после его находки."""
-        rules = STORY["rules"]
+        """Инструкция: лист с рисунками десяти правил; второй лист (11-е правило) — после его находки."""
         eleventh = self.eleventh_rule()
-        if page < 2:
-            lines = rules[page * 5:page * 5 + 5]
-            body = "\n\n".join(f"{page * 5 + i + 1:02}    {s}" for i, s in enumerate(lines))
-        else:
-            body = self.record.narration(eleventh)
-        known = eleventh is not None and self.record.passed(eleventh["id"])
-        if page == 0 or (page == 1 and known):
-            options = [(tr("next_sheet"), lambda: self.rules_page(page + 1, done))]
-        else:
-            options = [(tr("close_instruction"), done)]
-        self.ask(tr("instruction", n=page + 1), tr("rules_title"), body, options, True, paper=True, hand=page == 2)
+        if page == 0:
+            self.page("dialog")
+            if eleventh is not None and self.record.passed(eleventh["id"]):
+                option = (tr("next_sheet"), lambda: self.rules_page(1, done))
+            else:
+                option = (tr("close_instruction"), done)
+            self.ui.rules(STORY["rules"], option)
+            return
+        self.ask(tr("instruction", n=2), tr("rules_title"), self.record.narration(eleventh),
+                 [(tr("close_instruction"), done)], True, paper=True, hand=True)
 
     def notes(self, page=0):
         """Журнал дежурства: все записи смены, по 6 на лист."""
@@ -181,54 +203,65 @@ class StoryFlow:
         self.ui.dialog(tr("shift_archive"), title, body, [(tr("to_notes"), lambda: self.notes(page))])
 
     # --- шаг сюжета ------------------------------------------------------------------------
-    def story_dialog(self, error=False):
-        record = self.record
-        step = record.step
-        if self.open_closeup(step):
+    def story_dialog(self):
+        """Игрок подошёл к цели: сначала задание крупным планом, потом сцена."""
+        if not self.open_closeup(self.record.step):
+            self.story_scene(self.record.step)
+
+    def story_scene(self, step, wrong=False):
+        """Шаг сюжета без окна: одна строка голосом и, если нужно, выбор ответа."""
+        if step.get("watch"):               # «Последний час» начинается сразу за пультом
+            self.walk()
+            self.watch.start()
+            self.select_feed(self.channel)
             return
         if step.get("reel"):
             self.open_reel()
             return
-        if step.get("watch"):
-            def begin():
-                self.walk()
-                self.watch.start()
-            self.ask(record.chapter[1] + "   /   " + record.chapter[2].upper(), step["title"],
-                     record.narration(step), [(tr("hour_begin"), begin)], paper=True)
+        if step.get("escape"):              # дверь уже открыта: сразу финал
+            self.advance()
             return
         if step.get("rules"):
-            self.ask(tr("folder"), step["title"], step["body"],
-                     [(tr("unfold"), lambda: self.rules_page(0, self.advance))], paper=True)
+            self.rules_page(0, self.advance)
             return
-        if "puzzle" in step:
+        if "puzzle" in step and not self.closeup.available:
             self.sequence = []
             self.puzzle()
             return
-        text = record.narration(step)
-        if step.get("voice") and not error:
-            name = step["voice"] if isinstance(step["voice"], str) else "voice-" + str(record.index)
-            self.audio.voice(name, text, tr("speaker_" + step.get("speaker", "dispatcher")))
 
         def choose(i):
-            if "correct" in step and step["correct"] != i:
+            if i != step.get("correct", i):
                 self.audio.play("static", .55)
-                self.story_dialog(True)
+                self.story_scene(step, True)
             else:
                 self.advance(i)
         options = [(label, lambda i=i: choose(i)) for i, label in enumerate(step["opts"])]
-        if not options:
-            options = [(tr("record_button"), self.advance)]
-        if step.get("voice") or step.get("line"):
-            channel = tr("phone_line") if step.get("line") == "phone" else tr("radio_channel")
-        else:
-            channel = record.chapter[2].upper()
-        eleventh = bool(step.get("eleventh"))
-        if eleventh:
-            self.site.lights.flicker("G", 1.6, .9)
-            self.audio.play("whisper", .5)
-        self.ask(record.chapter[1] + "   /   " + channel, step["title"],
-                 (step.get("hint", "") + "\n\n" if error else "") + text, options,
-                 paper=step["st"] in ("log", "rules", "manifest"), typewriter=eleventh, hand=eleventh)
+        if "ghost" in step:
+            self.site.lights.flicker(ROOMS[step["ghost"]], 4, .8)
+        if step["id"] in SCENES:
+            self.intro.start(SCENES[step["id"]], self.advance, options)
+        elif options or not (step.get("closeup") or step["st"].startswith("feed")):
+            line = "wrong_answer" if wrong else self.line(step)
+            shots = look_at(self.camera.getPos(), SITE["stations"][step["st"]][1:4], line, self.torch, step.get("speaker"))
+            self.intro.start("look", self.advance, options, shots)
+        else:                               # предмет уже осмотрен крупным планом или на экране: только голос
+            self.advance()
+            self.say_line(step)
+
+    @staticmethod
+    def line(step):
+        """Ключ короткой строки шага в data/lang/ui.json (голос — assets/say-<ключ>.kk.ogg)."""
+        return "line_" + step["id"].replace("-", "_")
+
+    def say_line(self, step):
+        """Короткая строка шага поверх обхода: голосом с субтитром или подсказкой. False — строки нет."""
+        key = self.line(step)
+        text = tr(key)
+        if text == key:
+            return False
+        if not self.audio.voice("say-" + key, text, tr("speaker_" + step["speaker"]) if "speaker" in step else ""):
+            self.tell(text, 6)
+        return True
 
     def open_closeup(self, step):
         """Шаг с полем "closeup": сначала задание крупным планом, потом запись/выбор."""
@@ -240,10 +273,7 @@ class StoryFlow:
 
         def done():
             self.closeup_passed = step["id"]
-            if "puzzle" in step:
-                self.advance()
-            else:
-                self.story_dialog()
+            self.story_scene(step)
         try:
             self.closeup.open(kind, done, step, **spec)
         except Exception as error:          # сцена не собралась — шаг проходится как раньше
@@ -289,14 +319,15 @@ class StoryFlow:
             self.show_chapter()
         upcoming = self.record.step
         if self.record.case:
-            case = self.record.case
-            self.ask(tr("investigation") + "   /   " + case["id"], case["title"],
-                     case["intro"] + "\n\n" + tr("investigation_body"), [(tr("open_case"), self.walk)])
+            self.case_opened(self.record.case)
         elif upcoming.get("bell"):
             self.audio.play("bell")
             self.tell(tr("call"), 5)
         if replies:
-            self.tell(replies[i], 8)
+            voiced = REPLIES.get(step["id"])
+            said = re.search("«.+?»", replies[i])[0] if voiced else replies[i]       # только сами слова, без описания
+            if not voiced or not self.audio.voice(voiced[i], said.strip("«»"), tr("speaker_aliya")):
+                self.tell(said, 8)
         if step.get("double"):
             # Игрок видел себя на записи — и женщину за спиной.
             self.audio.play("stinger", .55)
@@ -308,18 +339,23 @@ class StoryFlow:
     def survive(self, escaped):
         """Погоня в подвале закончилась: игрок поднялся наверх или переждал в шкафу."""
         self.audio.play("knocks", .45)
-        account = tr("escaped_account") if escaped else self.record.narration(self.record.step)
-        self.page("survive")
-        self.ui.dialog(tr("blind_zone"), tr("steps_fade"), account,
-                       [(tr("catch_breath"), lambda: self.advance(note=account))])
+        step = self.record.step
+        self.advance(note=tr("escaped_account") if escaped else self.record.narration(step))
+        self.say_line(step)
 
     def show_ending(self):
         key = ending(self.record.flags)
-        title, subtitle, text = STORY["endings"][key]
         self.audio.stop_voice()
         self.audio.stop_all_loops()
+        self.intro.start("end-" + key, lambda: self.ending_title(key))
+
+    def ending_title(self, key):
+        """Название финала поверх последнего кадра; весь текст — по желанию."""
+        title, subtitle, text = STORY["endings"][key]
         self.page("ending")
-        self.audio.play("dawn")
-        number = ENDING_ORDER.index(key) + 1
-        self.ui.dialog(tr("ending_kind", name=subtitle.upper()), title,
-                       text + "\n\n" + tr("ending_footer", n=number), [(tr("to_menu"), self.menu)])
+
+        def story():
+            self.page("ending")
+            self.ui.dialog(tr("ending_kind", name=subtitle.upper()), title, text, [(tr("return"), lambda: self.ending_title(key))])
+        self.ui.ending(title, subtitle, tr("ending_footer", n=ENDING_ORDER.index(key) + 1),
+                       (tr("to_menu"), self.menu), (tr("ending_story"), story))

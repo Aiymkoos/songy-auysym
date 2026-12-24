@@ -14,7 +14,7 @@ from pathlib import Path
 from panda3d.core import Filename, Vec3
 
 import i18n
-from night import NIGHT, SITE, START_POS, Record, ending, walkable, zone
+from night import NIGHT, SITE, START_POS, STORY, Record, ending, walkable, zone
 from watch import ROUTE
 
 FAVOURITE = {
@@ -34,6 +34,8 @@ def verify(a, destination):
             if a.mode == "closeup":
                 a.elapsed += dt
                 a.closeup.tick(dt)
+            if a.mode == "intro":
+                a.intro.update(dt)
             a.events.update(dt, False)
             a.audio.update(dt, {}, 1.0)
             a.site.update(a, dt)
@@ -106,9 +108,14 @@ def verify(a, destination):
 
     for route in ("last", "normal", "breach"):
         a.new()
+        assert a.mode == "intro"
         if route == "last":
-            snap("00-brief")
-        a.ui.quick()                       # брифинг → «Заступить на смену»
+            a.intro.update(1.5)
+            snap("00-intro")
+            while a.mode == "intro":       # вступление досматривается само
+                a.intro.update(.5)
+        else:
+            a.ui.quick()                   # или пропускается клавишей E
         assert a.mode == "walk" and zone(a.x, a.y) == "C"
         a.pause()
         a.escape()
@@ -123,25 +130,27 @@ def verify(a, destination):
             step = r.step
             case = r.case
             choice = 0
-            if a.mode == "dialog" and a.ui.quick:
-                a.ui.quick()
             if case:
                 for station in list(r.tasks()):
                     if station == "log":
                         break
                     approach(station)
                     a.use()
-                    a.use()
+                    assert a.mode == "photo", a.mode
+                    a.photo.update(0)
+                    a.use()                                    # рамка сбита: снимка нет
+                    assert a.photo.key == station and (case["id"], station) not in a.photo.prints
+                    if route == "last" and case["id"] == "01" and station == "meter":
+                        snap("17-viewfinder", frames=2)
+                    a.photo.solve()
+                    assert a.mode == "walk" and a.photo.prints[case["id"], station]
                 approach("log")
                 a.use()
                 a.number((case["correct"] + 1) % 3)            # неверный вывод
-                a.number(3)
-                a.number(0)
-                assert case["items"][0][2] == a.ui.body.getText()
-                a.use()
-                a.number(3)
+                assert r.case is case and a.mode == "dialog"
+                if route == "last" and case["id"] == "01":
+                    snap("18-evidence")
                 a.number(case["correct"])
-                a.use()
                 if step["st"] != "log":
                     assert a.mode == "walk" and r.index == idx
                     approach(step["st"])
@@ -185,7 +194,7 @@ def verify(a, destination):
                             if a.mode != "walk":
                                 break
                         a.hold("w", False)
-                        assert a.mode == "survive" and zone(a.x, a.y) == "C", a.mode
+                        assert r.index == idx + 1 and zone(a.x, a.y) == "C", a.mode
                     else:
                         a.use()
                         assert a.mode == "hide"
@@ -195,12 +204,12 @@ def verify(a, destination):
                                 snap("10-locker", frames=3)
                             if a.mode != "hide":
                                 break
-                        assert a.mode == "survive", a.mode
+                        assert a.mode == "walk" and r.index == idx + 1, a.mode
                 elif "watch" in step:
-                    a.use()                                       # инструкция часа
-                    a.ui.quick()                                  # «Начать дежурство»
+                    a.use()                                       # час начинается сразу за пультом
                     watch = a.watch
-                    assert watch.active and a.mode == "walk"
+                    assert watch.active and a.mode == "cctv"
+                    a.walk()
                     # Рация: верный ответ — номер поста.
                     watch.clock = watch.calls[0] + .01
                     watch.update(.01)
@@ -237,9 +246,20 @@ def verify(a, destination):
                         assert a.mode == "caught", a.mode
                         a.retry()
                         assert a.mode == "walk" and watch.active and watch.power == 100.0
+                    # Поломки: у каждого прибора своя, её чинят руками.
+                    while watch.jobs or watch.broken:
+                        watch.node, watch.wait = ROUTE.index("T"), 99.0
+                        if not watch.broken:
+                            watch.clock = max(watch.clock, watch.jobs[0][0])
+                            watch.update(.01)
+                        job = watch.job
+                        approach(job)
+                        a.use()
+                        assert job not in watch.broken and a.mode == "walk", job
+                    assert watch.fixed == 3
                     watch.clock = watch.params["duration"] - .01
                     watch.update(.05)
-                    assert a.mode == "dialog" and not watch.active
+                    assert a.mode == "walk" and not watch.active and r.index == idx + 1
                 elif "escape" in step:
                     a.hunt.check_start()
                     assert a.hunt.active and a.hunt.kind == "escape"
@@ -269,7 +289,7 @@ def verify(a, destination):
                     assert a.hunt.unbolting
                     start = (route, (a.x, a.y), list(a.hunt.pos), a.hunt.clock)
                     run_hunt()
-                    assert a.mode == "dialog", (a.mode, start, list(a.hunt.pos), (a.x, a.y))
+                    assert r.finished, (a.mode, start, list(a.hunt.pos), (a.x, a.y))
                 else:
                     a.use()
                 if step["st"].startswith("feed"):
@@ -292,10 +312,8 @@ def verify(a, destination):
                         snap("12-double", frames=6)
                     a.use()
             if step.get("rules"):
-                a.use()
                 if route == "last":
                     snap("05-rules")
-                a.use()
                 a.use()
             elif "puzzle" in step and r.index == idx:
                 a.number(step["buttons"].index(step["puzzle"][1]))      # ошибка → сброс
@@ -314,12 +332,20 @@ def verify(a, destination):
                 if route == "last":
                     snap("07-reel")
                 a.use()
-            elif step["opts"]:
-                flags = step.get("flags", [])
-                choice = step.get("correct", next((i for i, f in enumerate(flags) if f in FAVOURITE[route]), 0))
-                a.number(choice)
-            else:
-                a.use()
+            elif a.mode == "intro" and not r.finished:
+                if step["opts"]:
+                    while not a.intro.asking:
+                        a.intro.skip()
+                    flags = step.get("flags", [])
+                    choice = step.get("correct", next((i for i, f in enumerate(flags) if f in FAVOURITE[route]), 0))
+                    if "correct" in step:                       # неверный ответ: сцена спрашивает ещё раз
+                        a.number((choice + 1) % len(step["opts"]))
+                        assert a.intro.asking and r.index == idx
+                    if route == "last" and step["id"] == "log-act":
+                        snap("19-choice", frames=20)
+                    a.number(choice)
+                else:
+                    a.ui.quick()
             assert r.finished or r.index == idx + 1, (route, idx, a.mode)
             recovered = Record.load(a.slot)
             assert recovered and recovered.notes == r.notes and recovered.index == r.index
@@ -331,6 +357,15 @@ def verify(a, destination):
                 if key in r.flags:
                     assert message in r.notes[-1][1]
         assert ending(r.flags) == route, (route, r.flags)
+        assert a.mode == "intro" and a.intro.kind == "end-" + route
+        if route == "last":
+            snap("06-yard", frames=20)
+        a.ui.quick()
+        assert a.mode == "ending"
+        a.number(1)                                             # «Прочитать целиком» и обратно
+        assert a.ui.body.getText() == STORY["endings"][route][2]
+        a.ui.quick()
+        assert a.mode == "ending"
         if route == "last":
             snap("06-ending")
         a.menu()
@@ -341,7 +376,8 @@ def verify(a, destination):
     assert i18n.current == "kk" and NIGHT[0]["title"] != russian_title
     snap("13-kk-menu")
     a.new()
-    snap("13-kk-brief")
+    a.intro.update(1.5)
+    snap("13-kk-intro")
     a.ui.quick()
     a.rules_page(0, a.walk)
     snap("14-kk-rules")
@@ -367,7 +403,7 @@ def window_smoke(a, out):
         n = counters["frames"]
         if n == 10:
             a.new()
-            a.ui.quick()                       # закрыть брифинг, иначе ходьба не включится
+            a.ui.quick()                       # пропустить вступление, иначе ходьба не включится
             counters["initial_x"] = a.x
             a.keys["w"] = True
             a.audio.play("bell", .12)

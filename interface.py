@@ -15,6 +15,7 @@ from panda3d.core import CardMaker, LineSegs, PNMImage, Point2, Point3, TextNode
 import i18n
 from i18n import tr
 from night import ROOT, SITE
+from world import filename
 
 INK = (.045, .047, .053, 1)
 SLATE = (.096, .100, .110, 1)
@@ -25,6 +26,7 @@ AMBER = (.99, .68, .32, 1)
 BLOOD = (.86, .22, .16, 1)
 ALERT = (1., .45, .33, 1)
 PLATE = (.006, .013, .014, .68)      # подложка под текст поверх 3D-сцены
+PLATE_MARGIN = (.45, .45, .22, .16)     # поля подложки: слева, справа, снизу, сверху
 
 
 class Display:
@@ -35,6 +37,9 @@ class Display:
         self.buttons = []          # действия для цифровых клавиш 1–9
         self.quick = None          # действие для E/Enter, если вариант один
         self.body = self.header = self.hint = self.sub = None
+        self.act = None            # крупная подсказка «какую клавишу нажать сейчас»
+        self.veil = None           # затемнение вступления
+        self.finder = None         # что показывает видоискатель: (улика в рамке, сообщение)
         self.stamina = None
         self.reveal_text = None
         self.card = None
@@ -62,7 +67,7 @@ class Display:
         self.buttons = []
         self.quick = None
         self.app.video = None
-        self.body = self.header = self.hint = self.sub = self.stamina = None
+        self.body = self.header = self.hint = self.sub = self.stamina = self.act = self.veil = None
         self.reveal_text = None
         self.card = None
         self.marker = None
@@ -100,7 +105,7 @@ class Display:
         node = self.text(*args, **kw)
         node.setShadow(.045, .045)
         node.setShadowColor(0, 0, 0, .85)
-        node.setCardAsMargin(.45, .45, .22, .16)
+        node.setCardAsMargin(*PLATE_MARGIN)
         node.setCardDecal(True)
         return node
 
@@ -111,6 +116,7 @@ class Display:
             return
         node.setText(value)
         if value:
+            node.setCardAsMargin(*PLATE_MARGIN)     # clearCard() убирает и поля: без этого подложка не вернётся
             node.setCardColor(*PLATE)
         else:
             node.clearCard()
@@ -145,7 +151,7 @@ class Display:
         self.rect(-4, 2.5, 8, 5, (.008, .018, .019, alpha))
 
     def footer(self, s):
-        self.line(-1.59, -.84, 3.18, (.33, .43, .40, 1))
+        self.line(-1.59, -.84, 3.18, (.38, .37, .36, 1))
         self.text(s, -1.59, -.915, .036, FADE, mono=True)
 
     # --- главное меню -------------------------------------------------------------
@@ -182,12 +188,13 @@ class Display:
         if saved and not saved.finished:
             entries.append((tr("continue"), app.resume_save))
         entries.append((tr("start"), app.request_new))
+        entries.append((tr("short"), app.new_short))
         entries.append((tr("settings"), lambda: app.settings_page(back=app.menu)))
         entries.append((tr("quit"), app.quit))
         for i, (label, fn) in enumerate(entries):
             self.text(f"{i + 1:02}", -1.55, top - .005, .033, BLOOD, mono=True)
             self.link(label, -1.42, top, .066, fn, w=1.5)
-            top -= .125
+            top -= .125 if len(entries) < 5 else .112
         name = i18n.LANGUAGE_NAMES[i18n.current]
         self.link(name, 1.14, .9, .045, app.toggle_language, False, w=.64, font=app.font_m)
         self.text(tr("menu_footer"), -1.58, -.915, .036, FADE, mono=True)
@@ -202,11 +209,153 @@ class Display:
             self.menu_clock.setText(f"КАМ-05   23:40:{seconds % 60:02d}")
             self.menu_rec.setTextColor(*(BLOOD if (t * 1.2) % 1 < .6 else (.2, .05, .04, 1)))
 
+    # --- вступление -----------------------------------------------------------------
+    def picture(self, name, x, z, w, h, cell=None):
+        """Картинка из assets/<name>.png; cell — (u0, v0, u1, v1) для листа с несколькими рисунками."""
+        maker = CardMaker("picture " + name)
+        maker.setFrame(x, x + w, z - h, z)
+        if cell:
+            maker.setUvRange((cell[0], cell[1]), (cell[2], cell[3]))
+        node = self.layer.attachNewNode(maker.generate())
+        texture = self.app.loader.loadTexture(filename(ROOT / "assets" / (name + ".png")))
+        texture.setMinfilter(Texture.FTLinearMipmapLinear)
+        texture.setAnisotropicDegree(4)
+        node.setTexture(texture)
+        node.setTransparency(TransparencyAttrib.MAlpha)
+        node.setPos(0, -.01, 0)
+        return node
+
+    def intro(self, line, picture, index, total, speaker="", options=None):
+        """Кадр сцены: чёрные поля, крупная строка, счётчик кадров; options — ответы вместо пропуска."""
+        self.clear()
+        if picture:
+            self.rect(-3, 1.2, 6, 2.4, (0, 0, 0, .55))
+            self.picture(picture, -1.12, .72, 2.24, 1.28)
+        self.rect(-3, 1.2, 6, .36, (0, 0, 0, 1))
+        stacked = bool(options) and (len(options) > 2 or max(len(label) for label, _ in options) > 30)
+        top = (-.44 + .13 * (len(options) - 2) if stacked else -.49) if options else -.62
+        self.rect(-3, top, 6, 1.2, (0, 0, 0, 1))
+        self.text(line, 0, top - (.155 if options else .135), .078, PAPER, True, align=TextNode.ACenter, wrap=3.2)
+        if speaker:
+            self.text(speaker, 0, top - .055, .036, AMBER, align=TextNode.ACenter, mono=True)
+        if options:
+            for i, (label, act) in enumerate(options):
+                if stacked:
+                    self.btn(f"{i + 1}   {label}", -1.3, -.86 + (len(options) - 1 - i) * .13, 2.6, act, h=.115)
+                else:
+                    self.btn(f"{i + 1}   {label}", -1.6 + i * 1.63, -.76, 1.57, act, h=.12)
+        else:
+            self.text("[ E ]   " + tr("skip"), 1.68, .9, .036, FADE, align=TextNode.ARight, mono=True)
+        for i in range(total if total > 1 else 0):
+            self.rect(-1.68 + i * .075, .925, .055, .008, AMBER if i <= index else (.3, .3, .31, 1))
+        self.veil = self.rect(-3, .84, 6, 1.46, (0, 0, 0, 1))
+        self.quick = None if options else self.app.intro.skip
+
+    def ending(self, title, subtitle, footer, back, story):
+        """Титр финала поверх последнего кадра."""
+        self.rect(-3, 1.2, 6, 2.4, (0, 0, 0, .5))
+        self.text("06:00   /   " + subtitle.upper(), 0, .3, .045, AMBER, align=TextNode.ACenter, mono=True)
+        self.text(title, 0, .06, .2, PAPER, True, align=TextNode.ACenter)
+        self.text(footer, 0, -.1, .045, FADE, align=TextNode.ACenter, mono=True)
+        self.btn("1   " + back[0], -.62, -.5, 1.24, back[1], h=.12)
+        self.btn("2   " + story[0], -.62, -.64, 1.24, story[1], h=.12)
+        self.quick = back[1]
+
+    def curtain(self, dark):
+        """Затемнение кадра на склейке: 0 — видно, 1 — черно."""
+        if self.veil:
+            self.veil["frameColor"] = (0, 0, 0, dark)
+
+    # --- фотоаппарат и стол с уликами -------------------------------------------------
+    def viewfinder(self, title, number, total):
+        """Видоискатель: чёрные поля, уголки рамки, счётчик снимков."""
+        for x, z, w, h in ((-3, 1.2, 6, .36), (-3, -.8, 6, .6), (-3, 1.2, 1.55, 2.4), (1.45, 1.2, 1.55, 2.4)):
+            self.rect(x, z, w, h, (0, 0, 0, .94))
+        self.brackets, self.finder = [], None
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                x, z = sx * .3, sz * .3
+                self.brackets.append(self.rect(min(x, x - sx * .11), z + .004, .11, .009, FADE))
+                self.brackets.append(self.rect(x - .0045, max(z, z - sz * .11), .009, .11, FADE))
+        self.text(title.upper(), -1.4, .88, .042, STEEL, mono=True)
+        self.text(f"{number} / {total}", 1.4, .88, .042, AMBER, align=TextNode.ARight, mono=True)
+        self.sub = self.text("", 0, -.9, .05, PAPER, align=TextNode.ACenter)
+
+    def focus(self, framed, message=None):
+        """Рамка желтеет, когда улика в середине кадра."""
+        shown = self.finder
+        if shown == (framed, message) or (shown and shown[1] and not message and not framed):
+            return                          # «мимо» остаётся на экране, пока рамку не подведут
+        self.finder = framed, message
+        for part in self.brackets:
+            part["frameColor"] = AMBER if framed else FADE
+        self.sub.setText(message or tr("photo_shoot" if framed else "photo_aim"))
+
+    def polaroid(self, texture, caption, x, z, width, tilt=0.0):
+        """Карточка моментального снимка; x, z — середина верхнего края."""
+        node = self.layer.attachNewNode("polaroid")
+        edge, side = width * .06, width * .88
+        height = side + width * .3
+        for name, frame, color in (("shadow", (-width / 2 + .02, width / 2 + .025, -height - .025, -.02), (0, 0, 0, .55)),
+                                   ("card", (-width / 2, width / 2, -height, 0), (.88, .86, .79, 1)),
+                                   ("photo", (-side / 2, side / 2, -edge - side, -edge), (1, 1, 1, 1) if texture else (.09, .09, .1, 1))):
+            maker = CardMaker(name)
+            maker.setFrame(*frame)
+            card = node.attachNewNode(maker.generate())
+            card.setColor(*color)
+            card.setTransparency(TransparencyAttrib.MAlpha)
+            if name == "photo" and texture:
+                card.setTexture(texture)
+        self.text(caption, 0, -edge - side - width * .105, width * .075, (.1, .1, .16, 1), wrap=side,
+                  align=TextNode.ACenter, font=self.app.font_hand)
+        self.layer.getChild(self.layer.getNumChildren() - 1).reparentTo(node)        # подпись наклоняется вместе с карточкой
+        node.setPos(x, 0, z)
+        node.setR(tilt)
+        return node
+
+    def printed(self, texture, caption):
+        """Вспышка — и готовая карточка поверх видоискателя."""
+        self.rect(-3, 1.2, 6, 2.4, (0, 0, 0, .6))
+        self.polaroid(texture, caption, 0, .72, 1.06, -2.5)
+        self.sub.setText("")
+
+    def verdict(self, title, question, cards, answers, error=""):
+        """Стол с уликами: три снимка, один вопрос, три ответа."""
+        self.shade(.9)
+        self.text(title.upper(), -1.62, .9, .042, STEEL, mono=True)
+        for i, (texture, caption) in enumerate(cards):
+            self.polaroid(texture, caption, -1.06 + 1.06 * i, .84, .84, (-2.2, 1.1, -1.4)[i % 3])
+        if error:
+            self.text(error, 0, -.315, .045, ALERT, align=TextNode.ACenter)
+        self.text(question, 0, -.42, .068, PAPER, True, align=TextNode.ACenter, wrap=3.2)
+        for i, (label, act) in enumerate(answers):
+            self.btn(f"{i + 1}   {label}", -1.3, -.5 - i * .13, 2.6, act, h=.115)
+
+    # --- лист правил ----------------------------------------------------------------
+    def rules(self, lines, option):
+        """Десять правил на одном листе: рисунок и короткая строка."""
+        self.shade()
+        printed, accent = (.12, .13, .14, 1), (.48, .12, .09, 1)
+        self.rect(-1.56, .905, 3.18, 1.84, (.32, .29, .23, 1))
+        self.rect(-1.59, .93, 3.18, 1.84, (.84, .81, .69, 1))
+        self.rect(-1.59, .93, .018, 1.84, accent)
+        self.text(tr("rules_title"), -1.47, .775, .088, printed, True)
+        self.text(tr("rules_margin"), 1.5, .785, .056, accent, align=TextNode.ARight, font=self.app.font_hand)
+        self.line(-1.47, .715, 2.97, (.27, .27, .27, 1))
+        for i, line in enumerate(lines):
+            x, z = -1.49 + i // 5 * 1.52, .685 - i % 5 * .278
+            u, v = i % 5 / 5, 1 - i // 5 / 2
+            self.picture("rules", x, z, .355, .266, (u, v - .5, u + .2, v))
+            self.text(f"{i + 1:02}", x + .39, z - .085, .036, accent, mono=True)
+            self.text(line, x + .47, z - .092, .054, printed, True, wrap=1.0)
+        self.btn("1   " + option[0], -1.47, -.765, 2.97, option[1], h=.097)
+        self.quick = option[1]
+
     # --- окно диалога/документа ------------------------------------------------------
     def dialog(self, kind, title, body, options, small=False, paper=False, typewriter=False, hand=False):
         self.shade()
         stock = (.84, .81, .69, 1) if paper else INK
-        printed = (.12, .16, .145, 1) if paper else PAPER
+        printed = (.13, .13, .14, 1) if paper else PAPER
         accent = (.48, .19, .105, 1) if paper else STEEL
         if paper:
             self.rect(-1.29, .815, 2.64, 1.66, (.32, .29, .23, 1))
@@ -218,7 +367,7 @@ class Display:
                 self.rect(-1.29, .55 - i * .49, .029, .029, INK)
         self.text(kind, -1.18, .688, .042, accent, mono=True)
         self.text(title, -1.18, .49, .091, printed, True, wrap=2.37)
-        self.line(-1.18, .405, 2.36, (.27, .35, .33, 1))
+        self.line(-1.18, .405, 2.36, (.31, .30, .30, 1))
         size = .047 if small else .057
         font = self.app.font_hand if hand else None
         if hand:
@@ -259,6 +408,7 @@ class Display:
         self.text("·", 0, -.017, .068, PAPER, align=TextNode.ACenter)
         self.hint = self.plated("", 0, -.60, .051, AMBER, True, align=TextNode.ACenter)
         self.sub = self.plated("", 0, -.725, .052, PAPER, wrap=2.7, align=TextNode.ACenter)
+        self.act = self.plated("", 0, -.44, .068, AMBER, True, align=TextNode.ACenter)
         self.stamina = self.rect(-.2, -.09, .4, .008, (.85, .87, .8, .55))
         self.stamina.hide()
         # Подсказка по клавишам нужна только в начале смены, потом экран чистый.
@@ -275,7 +425,7 @@ class Display:
                      self.text("", 0, .3, .11, PAPER, True, align=TextNode.ACenter),
                      self.text("", 0, .18, .047, PAPER, align=TextNode.ACenter, wrap=2.5)]
         marker = TextNode("objective marker")
-        marker.setFont(self.app.font_b)
+        marker.setFont(self.app.font_m)         # в основном шрифте нет стрелок
         marker.setAlign(TextNode.ACenter)
         marker.setTextColor(*AMBER)
         marker.setShadow(.05, .05)
@@ -355,7 +505,7 @@ class Display:
 
         def area(xa, xb, ya, yb, name):
             px, pz = xy(xa, yb)
-            self.rect(px, pz, (xb - xa) * scale, (yb - ya) * .033, (.082, .119, .119, 1))
+            self.rect(px, pz, (xb - xa) * scale, (yb - ya) * .033, (.105, .103, .108, 1))
             cx, cz = xy((xa + xb) / 2, (ya + yb) / 2)
             self.text(name, cx, cz - .013, .03, FADE, align=TextNode.ACenter, mono=True, wrap=(xb - xa) * scale)
 
@@ -425,6 +575,7 @@ class Display:
             self.btn(label, .94, -.56, .70, app.toggle_door, False)
             self.watch_status = self.text(app.watch.status(), -1.56, -.735, .04, AMBER, mono=True)
             self.signal = self.plated("", -.395, .02, .09, PAPER, True, align=TextNode.ACenter)
+            self.act = self.plated("", -.395, -.36, .062, AMBER, True, align=TextNode.ACenter)
         # Звуки и реплики слышны и за пультом — значит, и субтитры нужны.
         self.sub = self.plated("", -.395, -.50, .046, PAPER, wrap=2.1, align=TextNode.ACenter)
         self.footer(tr("cctv_footer"))
@@ -436,7 +587,7 @@ class Display:
         self.rect(-1.60, .83, 3.20, 1.55, INK)
         self.text(tr("lab"), -1.45, .68, .041, STEEL, mono=True)
         self.text(tr("last_minute"), -1.47, .46, .11, PAPER, True)
-        self.rect(-1.47, .34, 2.94, .49, (.031, .076, .071, 1))
+        self.rect(-1.47, .34, 2.94, .49, (.055, .050, .053, 1))
         trace = LineSegs()
         trace.setThickness(2)
         trace.setColor(*STEEL)

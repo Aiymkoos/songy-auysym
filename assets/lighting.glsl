@@ -17,6 +17,7 @@ uniform vec4 sensor;         // xyz — датчик С-2, w — красная 
 uniform sampler2DShadow torch_shadow;   // карта глубины с точки фонаря
 uniform mat4 torch_matrix;              // мир → текстура карты глубины
 uniform float torch_shadow_on;
+uniform vec4 haze;            // цвет и плотность дымки: внутри почти чёрная, во дворе рассветная
 
 // Тот же «небесный» множитель, что использовался при запекании модели:
 // верхние грани светлее, боковые немного темнее.
@@ -116,6 +117,5 @@ vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float la
 vec3 site_darkness(vec3 color, vec3 P, vec3 eye){
     vec3 over = max(color - .72, 0.);
     color = min(color, .72) + .28 * (1. - exp(-over / .28));
-    float haze = 1. - exp(-.032 * length(P - eye));
-    return mix(color, vec3(.036, .037, .045), haze);
+    return mix(color, haze.rgb, 1. - exp(-haze.a * length(P - eye)));
 }

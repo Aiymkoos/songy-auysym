@@ -7,8 +7,8 @@ import math
 import random
 
 from panda3d.core import (
-    BitMask32, LColorf, PNMBrush, PNMImage, PNMPainter, Point3, PointLight, SamplerState, Texture,
-    TextureStage, TransparencyAttrib, Vec3, Vec4,
+    BitMask32, Filename, LColorf, PNMBrush, PNMImage, PNMPainter, PNMTextMaker, Point3, PointLight, SamplerState,
+    Texture, TextureStage, TransparencyAttrib, Vec3, Vec4,
 )
 
 from closeup import Mesh, Stage, bezier, box, cylinder, lathe, say, t, torus, tube
@@ -834,6 +834,7 @@ say({
     "panel_title": ("Р-04 қалқаны · рубильниктер", "Щит Р-04 · рубильники"),
     "panel_goal": ("Сызбаға сүйеніп, тізбектерді бір-бірден ауыстырыңыз. Тұтқаны тышқанмен тартыңыз.",
                    "По схеме переключите цепи по одной. Тяните рукоятку мышью."),
+    "panel_urgent": ("Рет: {order}. Асығыңыз: қуат азайып жатыр.", "Порядок: {order}. Скорее: резерв тает."),
     "lever_hover": ("{name} — тұтқа", "{name} — рукоятка"),
     "scheme_hover": ("Сызба", "Схема"),
     "panel_trip": ("Автомат түсті. Барлық тізбек бастапқы күйге қайтты.", "Сработал автомат. Цепи вернулись в исходное положение."),
@@ -843,15 +844,17 @@ say({
 
 class Panel(Stage):
     fov = 40
-    cam = ((.0, -.86, .0), (0, 0, -.03))
+    cam = ((.0, -.86, .06), (0, 0, .03))
     key_light = ((.15, -1.0, .32), (.9, .92, 1.0), 2.6)
     zoom = (1.0, .55)
 
     def __init__(self, cu, step, **kw):
         super().__init__(cu, step, **kw)
-        self.title, self.goal = t("panel_title"), t("panel_goal")
         self.words = list(step.get("buttons") or ["СЕТЬ", "АРХИВ", "РЕЗЕРВ"])
         self.order = list(step.get("puzzle") or ["РЕЗЕРВ", "СЕТЬ", "АРХИВ"])
+        self.title, self.goal = t("panel_title"), t("panel_goal")
+        if kw.get("urgent"):                # «Последний час»: порядок игрок уже знает, напоминаем коротко
+            self.goal = t("panel_urgent", order=", ".join(self.order))
         self.initial = [w != self.order[0] for w in self.words]       # вкл = True
         self.state = list(self.initial)
         self.angle = [0.0 if on else 110.0 for on in self.initial]
@@ -1324,6 +1327,8 @@ say({
     "radio_title": ("Рация · 17-К жиілігі", "Рация · частота 17-К"),
     "radio_goal": ("Баптау тұтқасын бұрап, шу басылатын жиілікті табыңыз. Сигнал тұрақтағанда микрофон батырмасын басып ұстаңыз.",
                    "Вращайте ручку настройки, пока шум не стихнет. Когда сигнал устойчив — зажмите кнопку микрофона."),
+    "radio_urgent": ("17-жиілікті табыңыз да, микрофон батырмасын басып тұрыңыз.",
+                     "Поймайте частоту 17 и зажмите кнопку микрофона."),
     "tune_hover": ("Баптау тұтқасы — айналдыру", "Ручка настройки — вращать"),
     "ptt_hover": ("Микрофон — басып ұстау", "Микрофон — нажать и держать"),
     "radio_noise": ("Тек шу. Алдымен жиілікті табыңыз.", "Один шум. Сначала поймайте частоту."),
@@ -1340,10 +1345,11 @@ class Radio(Stage):
 
     def __init__(self, cu, step, **kw):
         super().__init__(cu, step, **kw)
-        self.title, self.goal = t("radio_title"), t("radio_goal")
+        self.title, self.goal = t("radio_title"), t("radio_urgent" if kw.get("urgent") else "radio_goal")
         self.need("lock", "")
         self.need("talk", "")
-        self.freq = 12.6
+        # В «Последний час» от рации отрывают: найденная частота остаётся, когда игрок вернётся.
+        self.freq = self.app.watch.tuned if kw.get("urgent") else 12.6
         self.lock_time = 0.0
         self.talk_time = 0.0
         self.dial = Dial(self, (.16, -.07, .165))
@@ -1354,6 +1360,8 @@ class Radio(Stage):
             self.static.play()
 
     def stop(self):
+        if self.kw.get("urgent"):
+            self.app.watch.tuned = self.freq
         if self.static:
             self.static.setLoop(False)
             self.static.stop()
@@ -1648,7 +1656,199 @@ class Phone(Stage):
         self.lifted = True
 
 
-TASKS = {"seal": Seal, "recorder": Recorder, "board": Board, "sensor": Sensor, "panel": Panel,
+# =================================================================================================
+# 10. Продавленная запись: заштриховать лист карандашом
+# =================================================================================================
+say({
+    "rub_title": ("Басылған із", "Продавленный след"),
+    "rub_goal": ("Қағазда із қалған. Қарындашпен ысқылаңыз, жазу шығады.",
+                 "На бумаге остался след. Заштрихуйте лист карандашом, и он проступит."),
+    "rub_hover": ("Қағаз — басып тұрып ысқылау", "Бумага — зажать и штриховать"),
+    "rub_name": ("Кешегі қолтаңба: А. Сарсен", "Вчерашняя подпись: А. Сарсен"),
+    "rub_bird": ("Бір қанаты қысқа құс", "Птица с коротким крылом"),
+    "rub_rule": ("Он бірінші ереже", "Одиннадцатое правило"),
+    "rub_rule_text": ("11.  Түпнұсқаны\nалып шығыңыз.\nҮшінші соққыда\nтоқтатыңыз.", "11.  Вынесите\nоригинал.\nОстановите запись\nна третьем ударе."),
+})
+
+SHEET = (.34, .25)                   # лист на столе, м
+PIXELS = (680, 500)                  # его картинка, точек
+BRUSH = 30                           # радиус грифеля, точек
+CELLS = (10, 7)                      # сетка, по которой считается заштрихованная часть
+ENOUGH = .62                         # такой части следа достаточно, чтобы прочитать
+
+
+def draw_mark(image, kind, col, shift=0):
+    """Продавленный рисунок: подпись, птица или строка правила."""
+    from night import ROOT
+    painter = PNMPainter(image)
+
+    def stroke(points, radius):
+        for _ in range(3):                  # углы скругляются: рука рисует плавно
+            cut = [((xa * 3 + xb) / 4, (ya * 3 + yb) / 4, (xa + xb * 3) / 4, (ya + yb * 3) / 4)
+                   for (xa, ya), (xb, yb) in zip(points, points[1:])]
+            points = [points[0]] + [p for xa, ya, xb, yb in cut for p in ((xa, ya), (xb, yb))] + [points[-1]]
+        painter.setPen(PNMBrush.makeSpot(LColorf(*col, 1), radius, True))
+        for (xa, ya), (xb, yb) in zip(points, points[1:]):
+            painter.drawLine(xa + shift, ya + shift, xb + shift, yb + shift)
+
+    def write(text, size, x, y, font):
+        maker = PNMTextMaker(Filename.fromOsSpecific(str(ROOT / "assets/fonts" / font)), 0)
+        maker.setPixelSize(size)
+        maker.setFg(LColorf(*col, 1))
+        for k, row in enumerate(text.split("\n")):
+            maker.generateInto(row, image, x + shift, y + shift + int(k * size * 1.28))
+    if kind == "name":
+        write("А. Сарсен", 116, 72, 270, "NotoSerif-Italic.ttf")
+        stroke([(60, 330), (190, 308), (380, 318), (560, 292), (622, 306), (520, 334), (400, 340)], 3)
+    elif kind == "bird":
+        # Та же птица, что на пропуске (tools/make_rule_art.py): левое крыло короче.
+        for line in (((-6, 0), (-22, -34), (-44, -26)), ((-44, -26), (-30, -14), (-8, 8)),
+                     ((6, 0), (44, -70), (112, -58)), ((112, -58), (70, -26), (10, 10)),
+                     ((-8, 4), (0, 60), (14, 74)), ((10, 4), (12, 40), (14, 74)),
+                     ((14, 74), (2, 98)), ((14, 74), (30, 96)), ((-10, -19), (-26, -13), (-9, -9)),
+                     tuple((1 + 12 * math.cos(k * .6283), -15 + 12 * math.sin(k * .6283)) for k in range(11))):
+            stroke([(280 + x * 2.7, 216 + y * 2.5) for x, y in line], 4)
+    else:
+        write(t("rub_rule_text"), 62, 60, 130, "NotoSerif-Italic.ttf")
+
+
+class Rub(Stage):
+    fov = 40
+    cam = ((0, -.3, .42), (0, .01, 0))
+    key_light = ((-.34, .2, .4), (1.0, .84, .62), 2.6)
+    zoom = (1.0, .6)
+
+    def __init__(self, cu, step, mark="name", **kw):
+        super().__init__(cu, step, **kw)
+        self.title, self.goal, self.mark = t("rub_title"), t("rub_goal"), mark
+        self.need("mark", "")
+        self.last = None
+        self.sound_at = 0.0
+
+    def build(self, root):
+        self.part(root, "wood", lambda m: box(m, (0, .1, -.03), (1.5, 1.1, .05), (.3, .2, .14), .004), uv=2)
+        for k in range(3):                                  # стопка листов под верхним
+            self.part(root, "paper", lambda m, k=k: box(m, (.004 * k, -.003 * k, -.0045 + k * .0012), (*SHEET, .001),
+                                                        (.8, .77, .68), 0), uv=8)
+        paper, grey = (.85, .82, .73), (.3, .29, .31)
+        self.image = PNMImage(*PIXELS, 3)
+        self.image.fill(*paper)
+        for y in range(70, PIXELS[1], 58):                  # бледные линейки бланка
+            for x in range(24, PIXELS[0] - 24):
+                self.image.setXel(x, y, .66, .67, .72)
+        draw_mark(self.image, self.mark, tuple(c * .93 for c in paper), 2)          # на просвет след едва заметен
+        self.rubbed = PNMImage(*PIXELS, 3)
+        rng = random.Random(17)
+        self.rubbed.fill(*grey)
+        for y in range(PIXELS[1]):                          # зерно бумаги под грифелем
+            for x in range(0, PIXELS[0], 2):
+                tone = .24 + .2 * rng.random() + .05 * math.sin((x + y * 1.7) * .19)
+                self.rubbed.setXel(x, y, tone, tone, tone * 1.04)
+                self.rubbed.setXel(x + 1, y, tone * .94, tone * .94, tone)
+        draw_mark(self.rubbed, self.mark, (.9, .88, .8))
+        self.goal_cells = self.cells_of_mark()
+        self.done_cells = set()
+        self.texture = Texture("rubbing")
+        self.texture.load(self.image)
+        self.texture.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+        self.texture.setAnisotropicDegree(8)
+        mesh = Mesh()
+        w, h = SHEET
+        ids = [mesh.v((x, y, 0), (0, 0, 1), (1, 1, 1, 1), uv) for x, y, uv in
+               ((-w / 2, -h / 2, (0, 0)), (w / 2, -h / 2, (1, 0)), (w / 2, h / 2, (1, 1)), (-w / 2, h / 2, (0, 1)))]
+        mesh.tri(ids[0], ids[1], ids[2])
+        mesh.tri(ids[0], ids[2], ids[3])
+        sheet = mesh.node("sheet")
+        sheet.reparentTo(root)
+        self.cu.materials.apply(sheet, "paper")
+        sheet.setTexture(TextureStage.getDefault(), self.texture, 2)
+        self.item(sheet, "sheet")
+        self.pencil = root.attachNewNode("pencil")          # карандаш следует за рукой
+        self.part(self.pencil, "wood", lambda m: lathe(m, [(0, 0), (.0012, .003), (.0042, .016)], (.72, .56, .38), (0, 0, 0), "z", 12))
+        self.part(self.pencil, "plastic", lambda m: lathe(m, [(.0042, .016), (.0042, .15), (0, .15)], (.42, .08, .07), (0, 0, 0), "z", 6))
+        self.pencil.setHpr(0, 38, 24)
+        self.pencil.setPos(.21, -.02, .004)
+        for node in self.pencil.findAllMatches("**/+GeomNode"):
+            node.hide(NO_SHADOW)
+        self.lamp((-.2, .1, .22), (.07, .055, .035), (1, 0, 12))
+
+    def cells_of_mark(self):
+        """Клетки листа, в которых есть след: только их и нужно заштриховать."""
+        cells, (w, h) = set(), PIXELS
+        for y in range(0, h, 6):
+            for x in range(0, w, 6):
+                if self.rubbed.getRed(x, y) > .75:
+                    cells.add((x * CELLS[0] // w, y * CELLS[1] // h))
+        return cells
+
+    def hover(self, name):
+        return t("rub_hover") if name == "sheet" else None
+
+    def grab(self, name, hit):
+        self.last = None
+
+    def spot(self):
+        """Точка картинки под карандашом или None."""
+        p = self.cu.on_plane((0, 0, 0), (0, 0, 1))
+        if p is None:
+            return None
+        x, y = (p.x / SHEET[0] + .5) * PIXELS[0], (.5 - p.y / SHEET[1]) * PIXELS[1]
+        return (x, y) if -20 < x < PIXELS[0] + 20 and -20 < y < PIXELS[1] + 20 else None
+
+    def drag(self, mouse, delta):
+        spot = self.spot() if self.cu.held == "sheet" else None
+        if spot is None:
+            self.last = None
+            return
+        start = self.last or spot
+        steps = max(1, int(math.dist(start, spot) / (BRUSH * .6)))
+        for k in range(steps):
+            part = (k + 1) / steps
+            self.dab(start[0] + (spot[0] - start[0]) * part, start[1] + (spot[1] - start[1]) * part)
+        self.last = spot
+        self.texture.load(self.image)
+        if math.dist(start, spot) > 3 and self.app.elapsed > self.sound_at:
+            self.sound_at = self.app.elapsed + .16
+            self.app.audio.play("pencil", .5)
+        if len(self.done_cells & self.goal_cells) >= ENOUGH * len(self.goal_cells):
+            self.reveal()
+
+    def dab(self, cx, cy):
+        """Один мазок: кусок готовой штриховки переносится построчно, край рваный."""
+        w, h = PIXELS
+        for dy in range(-BRUSH, BRUSH + 1):
+            y = int(cy) + dy
+            if not 0 <= y < h:
+                continue
+            half = math.sqrt(BRUSH * BRUSH - dy * dy) * self.app.rng.uniform(.8, 1.06)
+            left, right = max(0, int(cx - half)), min(w, int(cx + half))
+            if right > left:
+                self.image.copySubImage(self.rubbed, left, y, left, y, right - left, 1)
+        for ox in (-BRUSH * .6, 0, BRUSH * .6):
+            for oy in (-BRUSH * .6, 0, BRUSH * .6):
+                self.done_cells.add((int((cx + ox) * CELLS[0] / w), int((cy + oy) * CELLS[1] / h)))
+
+    def reveal(self):
+        """Следа достаточно: остаток штриховки ложится сам."""
+        if self.fact("mark", t("rub_" + self.mark)):
+            for y in range(BRUSH, PIXELS[1], BRUSH):
+                for x in range(BRUSH, PIXELS[0], BRUSH):
+                    self.dab(x, y)
+            self.texture.load(self.image)
+            self.finished = True
+
+    def tick(self, dt):
+        p = self.cu.on_plane((0, 0, 0), (0, 0, 1))
+        if p is not None and abs(p.x) < .3 and abs(p.y) < .22:
+            lift = .001 if self.cu.held == "sheet" else .012
+            self.pencil.setPos(p.x, p.y, lift)
+
+    def solve(self):
+        super().solve()
+        self.reveal()
+
+
+TASKS = {"rub": Rub, "seal": Seal, "recorder": Recorder, "board": Board, "sensor": Sensor, "panel": Panel,
          "valve": Valve, "splice": Splice, "radio": Radio, "phone": Phone}
 
 
@@ -1697,6 +1897,12 @@ def _radio_demo(stage):
     stage.freq = 16.6
 
 
+def _rub_demo(stage):
+    for k in range(260):
+        stage.dab(60 + k * 2.1, 250 + math.sin(k * .5) * 170)
+    stage.texture.load(stage.image)
+
+
 def _phone_demo(stage):
     stage.lifted = True
     stage.turn = 120
@@ -1704,6 +1910,9 @@ def _phone_demo(stage):
 
 # Для tools/cu_shots.py: имя → (задание, параметры, действия для второго кадра).
 DEMO = {
+    "log-open": ("rub", {"mark": "name"}, _rub_demo),
+    "manifest-letter": ("rub", {"mark": "bird"}, _rub_demo),
+    "rules-eleven": ("rub", {"mark": "rule"}, _rub_demo),
     "seal-first": ("seal", {"number": "Б-41"}, _seal_demo),
     "meter-first": ("recorder", {"mode": "first"}, _rec_demo),
     "meter-shift": ("recorder", {"mode": "shift"}, _rec_demo),

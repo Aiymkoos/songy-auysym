@@ -11,7 +11,7 @@ LastShift объединяет части игры:
 
 Состояние экрана хранится в self.mode:
     menu, walk, dialog, confirm, notes, entry, map, pause, settings,
-    cctv, reel, hide, survive, caught, ending.
+    cctv, reel, hide, photo, caught, ending.
 """
 import math
 import os
@@ -27,8 +27,10 @@ from closeup import Closeup
 from console import Console
 from events import ScriptedEvents
 from i18n import tr
+from intro import Intro
 from interface import ALERT, AMBER, PAPER, Display
-from night import ROOT, SITE, Record, read, under_shutter, zone
+from night import ROOT, SITE, Record, ending, read, under_shutter, zone
+from photo import Photo
 from player import Player
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
 from story_flow import StoryFlow
@@ -46,6 +48,7 @@ FONTS = {      # сначала шрифты из assets/fonts (кириллиц
 MOVE_KEYS = ("w", "a", "s", "d", "arrow_left", "arrow_right", "arrow_up", "arrow_down")
 FOCUS_DISTANCE = 3.25
 AUDIO_MIX = .7          # общий запас громкости: 100% в настройках = 70% сигнала
+NIGHT_THEME, NIGHT_SILENCE = 66.0, 50.0     # обход: сколько секунд звучит музыка и сколько после неё тихо
 
 
 def profile_folder():
@@ -74,6 +77,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.elapsed = 0.0
         self.walk_time = 0.0
         self.next_noise = 36.0
+        self.night_clock = 0.0       # где сейчас музыка обхода: тема или пауза
         self.torch = True
         self.torch_level = 1.0
         self.fear = 0.0
@@ -102,6 +106,8 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.player = Player(self)
         self.hunt = Hunt(self)
         self.watch = LastHour(self)
+        self.intro = Intro(self)
+        self.photo = Photo(self)
         self.card_until = 0.0
         self.card_text = None
         self.events = ScriptedEvents(self)
@@ -208,7 +214,7 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def radio_answer(self, choice):
         """Z — номер поста, X — имя (вопрос по рации в «Последнем часе»)."""
-        if self.watch.active and self.mode in ("walk", "cctv"):
+        if self.watch.active and self.mode in ("walk", "cctv", "closeup"):
             self.watch.answer(choice)
 
     def enter(self):
@@ -216,6 +222,8 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.use()
         elif self.mode == "reel":
             self.splice()
+        elif self.mode == "photo":
+            self.photo.shoot()
         elif self.ui.quick:
             self.ui.quick()
         elif self.mode == "menu" and self.ui.buttons:
@@ -223,6 +231,9 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def use(self):
         if self.mode == "closeup":
+            return
+        if self.mode == "photo":
+            self.photo.shoot()
             return
         if self.mode == "cctv":
             self.inspect_feed()
@@ -275,8 +286,6 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.menu()
         elif mode == "caught":
             self.retry()
-        elif mode == "survive":
-            self.ui.quick()
         elif mode == "hide":
             self.hunt.leave_locker()
         elif mode == "closeup":
@@ -285,6 +294,12 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.menu()
         elif mode == "menu":
             pass
+        elif mode == "intro":
+            if self.intro.options:          # ответ можно отложить: вернуться и подойти снова
+                self.intro.close()
+                self.walk()
+            else:
+                self.intro.skip()
         elif mode == "dialog" and self.record.finished:
             self.menu()
         else:
@@ -318,10 +333,12 @@ class LastShift(StoryFlow, Console, ShowBase):
     def page(self, mode):
         """Переключает экран: старый интерфейс удаляется целиком."""
         if self.mode == "reel" and mode != "reel":
-            self.audio.sfx["original-reel"].stop()
+            self.audio.local("original-reel").stop()
             self.reel_playing = False
         if self.mode == "closeup" and mode != "closeup":
             self.closeup.teardown()
+        if self.mode == "photo" and mode != "photo":
+            self.photo.close()
         self.mode = mode
         self.ui.clear()
         self.cursor(mode == "walk")
@@ -334,6 +351,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         if self.watch.active:
             self.watch.stop()
         self.site.phantom.vanish(quietly=True)
+        self.intro.kind = None
         self.page("menu")
         self.saved = Record.load(self.slot)
         self.ui.menu(self.saved)
@@ -362,9 +380,10 @@ class LastShift(StoryFlow, Console, ShowBase):
     def pause(self):
         self.page("pause")
         self.save()
-        self.ui.dialog(tr("pause_kind"), tr("pause_title"), tr("pause_body"),
+        short = bool(self.record.route)
+        self.ui.dialog(tr("pause_kind"), tr("pause_title"), tr("short_pause" if short else "pause_body"),
                        [(tr("resume"), self.walk), (tr("settings"), lambda: self.settings_page(self.pause)),
-                        (tr("save_quit"), self.menu)])
+                        (tr("to_menu" if short else "save_quit"), self.menu)])
 
     def settings_page(self, back=None):
         """Настройки: каждая кнопка переключает значение по кругу."""
@@ -456,6 +475,8 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def save(self):
         self.record.pos = [self.x, self.y, self.heading, self.pitch]
+        if self.record.route:       # короткая версия не трогает сохранение полной смены
+            return
         if not self.record.save(self.slot) and not self.save_warned:
             self.save_warned = True
             self.tell(tr("save_failed"), 6)
@@ -531,10 +552,11 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.ui.body.setTextColor(*(ALERT if self.watch.alarm() else PAPER))
         self.ui.show_card(self.card_text, self.card_until - self.elapsed)
         self.ui.show_marker(self.marker() if self.settings.objective_marker and not self.hunt.active else None)
-        self.ui.show_keys(self.record.index < 2)
+        self.ui.show_keys(len(self.record.past()) < 2)
         self.target = self.focus_station()
         self.ui.put(self.ui.hint, "[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
         self.ui.put(self.ui.sub, self.current_line())
+        self.ui.put(self.ui.act, self.watch.key_hint())
         self.ui.show_stamina(self.player.stamina, self.player.winded)
 
     def current_line(self):
@@ -569,6 +591,7 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.reel_tick(raw)
         elif self.mode == "closeup":
             self.closeup.tick(dt)
+            self.watch.update(dt)               # в «Последний час» время идёт и за работой
         elif self.mode == "cctv":
             self.scan_tick(dt)
             self.watch.update(dt)
@@ -579,29 +602,34 @@ class LastShift(StoryFlow, Console, ShowBase):
                     self.ui.watch_status.setTextColor(*(ALERT if self.watch.alarm() else AMBER))
                     lost = self.watch.jammed(self.channel) and not self.reference_view
                     self.ui.put(self.ui.signal, tr("no_signal") if lost else "")
+                    self.ui.put(self.ui.act, self.watch.key_hint())
         elif self.mode == "menu":
             self.menu_scene(dt)
+        elif self.mode == "intro":
+            self.intro.update(dt)
+        elif self.mode == "photo":
+            self.photo.update(dt)
         self.ui.reveal(dt)
         self.events.update(dt, self.mode == "walk")
         self.torch_level = self.torch_flicker()
         levels, focus = self.ambient_levels()
-        self.audio.update(dt, levels, focus)
+        self.audio.update(dt, levels, focus, self.music(dt))
         self.site.update(self, dt)
         return task.cont
 
     def show_chapter(self):
         """Карточка главы: время, название и что сейчас происходит."""
         chapter = self.record.chapter
-        summary = chapter[3] if len(chapter) > 3 else ""
+        summary = chapter[3] if len(chapter) > 3 and not self.record.route else ""
         self.card_text = (chapter[1], chapter[2], summary)
         self.card_until = self.elapsed + 6.0
 
     def marker(self):
         """Ближайшая цель для маркера: (точка, подпись) или None."""
-        if self.watch.active:
+        if self.watch.active and not self.watch.job:
             return None
         best = None
-        for key in self.record.tasks():
+        for key in [self.watch.job] if self.watch.active else self.record.tasks():
             _, x, y, z, _ = SITE["stations"][key]
             distance = math.hypot(x - self.x, y - self.y)
             if best is None or distance < best[0]:
@@ -629,15 +657,34 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.audio.play_at(name, self.behind(self.rng.uniform(4, 9)), .55)
 
     def ambient_levels(self):
-        active = self.mode in ("walk", "cctv", "dialog", "hide", "survive", "caught", "reel")
+        active = self.mode in ("walk", "intro", "cctv", "dialog", "hide", "photo", "caught", "reel")
         basement = zone(self.x, self.y) == "T"
         hunting = self.hunt.active
         levels = {
             "plant": .14 if basement else .36,
             "drain": 0.0 if hunting and basement else (.45 if basement else .03),
-            "pursuit": .8 if hunting and self.mode == "walk" else 0.0,
             "hum": .4 * self.site.lights.emergency,
             "heart": min(.9, self.fear * 1.1) if self.fear > .3 else 0.0,
             "breath": .6 if self.mode == "hide" else (.5 if self.player.winded else 0.0),
         }
         return levels, (1.0 if active else .12)
+
+    def music(self, dt):
+        """Какая тема нужна сейчас и как громко: (имя, 0..1)."""
+        mode = self.mode
+        if mode == "ending" or (mode == "intro" and self.record.finished):
+            return "end-" + ending(self.record.flags), 1.0
+        if mode in ("menu", "confirm") or (mode == "intro" and self.intro.kind in ("full", "short")) or (mode == "settings" and self.settings_back == self.menu):
+            return "music-menu", .9
+        if mode in ("reel", "caught"):       # запись слушают в тишине
+            return None, 0.0
+        paused = .4 if mode in ("pause", "settings", "map", "notes", "entry") else 1.0
+        if self.hunt.active:
+            return "music-chase", (.35 if mode == "hide" else 1.0) * paused
+        if self.watch.active:
+            return "music-hour", paused
+        # Обход: тема звучит один раз, потом долгая тишина — иначе она перестаёт пугать.
+        self.night_clock = (self.night_clock + dt) % (NIGHT_THEME + NIGHT_SILENCE)
+        if self.night_clock > NIGHT_THEME:
+            return None, 0.0
+        return "music-night", (.5 if mode == "closeup" else .9) * paused

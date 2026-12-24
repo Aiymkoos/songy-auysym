@@ -4,6 +4,7 @@
 """
 import json
 import math
+import re
 import sys
 from collections import deque
 from pathlib import Path
@@ -15,10 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import i18n  # noqa: E402
-from night import (CASES, NIGHT, SET, SITE, START_POS, STEP_INDEX, STORY, Record, ending,  # noqa: E402
-                   walkable, zone)
+from audio import MUSIC, SPATIAL, VARIANT, sound_files  # noqa: E402
+from night import (CASES, NIGHT, SET, SHORT_ROUTE, SITE, START_POS, STEP_INDEX, STORY, Record, ending,  # noqa: E402
+                   nearest_walkable, walkable, zone)
+from i18n import tr  # noqa: E402
 from settings import Settings  # noqa: E402
+from story_flow import StoryFlow  # noqa: E402
 
+SOUNDS = sound_files()
 ACTIONS = {"sound", "loop", "flicker", "lamps_off", "lamps_on", "blackout", "phantom",
            "subtitle", "shake", "fear", "sensor"}
 
@@ -42,7 +47,7 @@ def test_steps_reference_existing_stations_cameras_and_voices():
         else:
             assert station in SITE["stations"], station
         if "voice" in step:
-            assert (ROOT / "assets" / (step["voice"] + ".wav")).exists()
+            assert step["voice"] in SOUNDS and step["voice"] + ".kk" in SOUNDS
         if "flags" in step:
             assert len(step["flags"]) == len(step["opts"])
         if "replies" in step:
@@ -126,6 +131,88 @@ def test_broken_journal_is_rejected(tmp_path):
     assert Record.load(path) is None
 
 
+# --- короткая версия --------------------------------------------------------------------
+@pytest.mark.parametrize("choices, expected", [
+    ({"phone-bird": 0, "radio-handover": 0, "log-final": 1}, "last"),
+    ({"phone-bird": 1, "radio-handover": 0, "log-final": 0}, "normal"),
+    ({"radio-handover": 1}, "breach"),
+])
+def test_short_version_reaches_every_ending(choices, expected):
+    record, seen = Record.short(), []
+    while not record.finished:
+        assert record.case is None
+        seen.append(record.step["id"])
+        record.narration(record.step)
+        record.advance(choices.get(record.step["id"], 0))
+    assert seen == [NIGHT[i]["id"] for i in SHORT_ROUTE] and seen[-1] == NIGHT[-1]["id"]
+    assert ending(record.flags) == expected
+
+
+def test_short_version_knows_only_its_own_steps():
+    record = Record.short()
+    assert record.past() == [] and not record.passed("rules")
+    record.advance()
+    assert [step["id"] for step in record.past()] == ["feed-ghost-warehouse"] and not record.passed("rules-eleven")
+    assert "route" not in vars(Record())            # формат сохранения полной смены прежний
+
+
+# --- вступление и подсказки ----------------------------------------------------------------
+def test_intro_lines_are_short_and_exist_in_both_languages():
+    from intro import SHOTS
+    texts = json.loads((ROOT / "data/lang/ui.json").read_text("utf-8"))
+    for shots in SHOTS.values():
+        for shot in shots:
+            for language in ("ru", "kk"):
+                assert (shot.seconds if shot.line is None else 0 < len(texts[language][shot.line].split()) <= 10), shot.line
+                assert not shot.speaker or texts[language]["speaker_" + shot.speaker]
+            assert not shot.picture or (ROOT / "assets" / (shot.picture + ".png")).exists()
+            for x, y, _ in (shot.start, shot.end):
+                assert walkable(x, y) or y > 40, (shot.line, x, y)        # y > 40 — двор, он стоит отдельно
+
+
+def test_intro_starts_the_shift_exactly_once():
+    from intro import SHOTS, Intro
+    calls = []
+    node = SimpleNamespace(setPos=lambda *a: None, lookAt=lambda *a: None)
+    ui = SimpleNamespace(intro=lambda *a: None, curtain=lambda dark: None)
+    app = SimpleNamespace(mode="", ui=ui, camera=node, audio=SimpleNamespace(play=lambda *a: None, voice=lambda *a: 0.0, stop_voice=lambda: None))
+    app.page = lambda mode: setattr(app, "mode", mode)
+    intro = Intro(app)
+    intro.start("short", lambda: calls.append(1))
+    seen = {0}
+    for _ in range(2000):
+        if calls:
+            break
+        intro.update(.05)
+        seen.add(intro.index)
+    intro.skip()
+    assert calls == [1] and seen == set(range(len(SHOTS["short"])))
+
+
+def test_rules_fit_on_one_sheet():
+    kazakh = json.loads((ROOT / "data/lang/kk.json").read_text("utf-8"))["rules"]
+    russian = json.loads((ROOT / "data/night.json").read_text("utf-8"))["rules"]
+    assert all(len(line) <= 60 for line in kazakh + russian)
+    assert (ROOT / "assets/rules.png").exists()
+
+
+def test_key_hint_names_the_key_that_is_needed_now():
+    from watch import ROUTE, LastHour
+    app = SimpleNamespace(site=SimpleNamespace(door_closed=False))
+    hour = LastHour(app)
+    assert hour.key_hint() == ""
+    hour.active, hour.node = True, ROUTE.index("W")
+    assert hour.key_hint() == ""
+    app.site.door_closed = True
+    assert "Q" in hour.key_hint()                       # она далеко, а дверь тратит резерв
+    hour.node = ROUTE.index("door")
+    assert hour.key_hint() == ""                        # дверь уже закрыта — ждать
+    app.site.door_closed = False
+    assert "Q" in hour.key_hint()
+    hour.node, hour.prompt = 0, 1.0
+    assert "Z" in hour.key_hint() and "X" in hour.key_hint()
+
+
 # --- карта ----------------------------------------------------------------------------
 def test_start_is_walkable_and_every_station_is_reachable():
     assert walkable(START_POS[0], START_POS[1]) and zone(START_POS[0], START_POS[1]) == "C"
@@ -184,7 +271,7 @@ def test_ui_strings_exist_in_both_languages():
 # --- события ---------------------------------------------------------------------------
 def test_scripted_events_are_valid():
     script = json.loads((ROOT / "data/events.json").read_text("utf-8"))
-    sounds = {path.stem for path in (ROOT / "assets").glob("*.wav")}
+    sounds = {VARIANT.sub("", name) for name in SOUNDS}
     ids = set()
     for event in script["events"]:
         assert event["id"] not in ids
@@ -201,6 +288,47 @@ def test_scripted_events_are_valid():
                 assert set(action["text"]) == {"ru", "kk"}
     for phase in script["phases"]:
         assert 0 <= phase["steps"][0] <= phase["steps"][1] < len(NIGHT)
+
+
+# --- интерфейс -----------------------------------------------------------------------------
+def test_caption_plate_returns_after_an_empty_line():
+    from panda3d.core import TextNode
+    from interface import PLATE, PLATE_MARGIN, Display
+    node = TextNode("caption")
+    node.setCardAsMargin(*PLATE_MARGIN)
+    node.setCardColor(*PLATE)
+    for value, plate in (("[ E ]", True), ("", False), ("[ Q ]", True)):
+        Display.put(node, value)
+        assert node.hasCard() is plate
+
+
+# --- звук ----------------------------------------------------------------------------------
+def test_every_sound_in_code_exists():
+    known = {VARIANT.sub("", name.split(".")[0]) for name in SOUNDS}
+    call = re.compile(r"""audio\.(?:play|play_at|loop|local)\(\s*"([\w-]+)\"""")
+    used = {name for path in ROOT.glob("*.py") for name in call.findall(path.read_text("utf-8"))}
+    assert len(used) > 12 and not used - known
+    assert set(MUSIC) <= known and set(SPATIAL) <= known
+    assert {"end-" + key for key in STORY["endings"]} <= set(MUSIC)
+
+
+def test_new_recordings_win_and_variants_replace_the_single_file():
+    assert SOUNDS["contact"].suffix == ".ogg"
+    assert "step" not in SOUNDS and len([n for n in SOUNDS if VARIANT.sub("", n) == "step"]) == 5
+
+
+def test_positional_sounds_are_mono():
+    """Стерео OpenAL в пространстве не размещает: такой звук был бы слышен отовсюду одинаково."""
+    for name, path in SOUNDS.items():
+        if path.suffix == ".ogg" and VARIANT.sub("", name) in SPATIAL:
+            head = path.read_bytes()[:64]
+            assert head[head.index(b"\x01vorbis") + 11] == 1, name
+
+
+def test_intro_lines_have_kazakh_voice():
+    from intro import SHOTS
+    for shot in (shot for shots in SHOTS.values() for shot in shots if shot.line):
+        assert "say-" + shot.line + ".kk" in SOUNDS
 
 
 # --- настройки -------------------------------------------------------------------------
@@ -258,8 +386,9 @@ class FakeApp:
         nothing = lambda *args, **kw: None  # noqa: E731
         self.x, self.y, self.mode, self.elapsed, self.caption_until = x, y, "walk", 0.0, 99.0
         self.heading, self.story_dialog = 0.0, lambda: setattr(self, "mode", "dialog")
-        self.record = SimpleNamespace(step=NIGHT[STEP_INDEX[step]], index=STEP_INDEX[step], case=None)
-        self.audio = SimpleNamespace(play=nothing, play_at=nothing)
+        self.record = SimpleNamespace(step=NIGHT[STEP_INDEX[step]], index=STEP_INDEX[step], case=None, route=None)
+        self.audio = SimpleNamespace(play=nothing, play_at=nothing, loop=nothing, stop_loop=nothing, voice=lambda *a: 1.0)
+        self.closeup = SimpleNamespace(available=False, message=nothing, abort=lambda: setattr(self, "mode", "walk"))
         figure = SimpleNamespace(setPos=nothing, lookAt=nothing, hide=nothing, show=nothing)
         lights = SimpleNamespace(restore=nothing, flicker=nothing, dark=False, clock=0.0, pending_off=[],
                                  lamps=[(x, 0) for x in range(-20, 24, 6)], select=lambda room: range(8))
@@ -344,7 +473,7 @@ def hour_app(x=-15.5, y=8.0):
     app = FakeApp("last-hour", x, y)
     app.channel, app.reference_view, app.frozen, app.won = 0, False, False, False
     app.walk = lambda: setattr(app, "mode", "walk")
-    app.ask = lambda *args: setattr(app, "won", True)
+    app.advance = lambda: setattr(app, "won", True)         # после часа обход продолжается без окна
     app.site.set_door = lambda closed: setattr(app.site, "door_closed", closed)
     return app
 
@@ -382,6 +511,37 @@ def follow_on_cameras(hour, waited):
             hour.app.channel = channel
 
 
+# Поломка → (дорога туда в секундах, сколько чинить, где стоит игрок, где он по дороге).
+ERRANDS = {"phone": (4, 1, (-18.4, -.6), (-15.6, 1.0)), "panel": (8, 9, (-3.7, -8.4), (-9.0, -1.2)),
+           "radio": (2, 8, (-11.8, 5.2), (-13.5, 6.5))}
+
+
+def worker(then):
+    """Игрок, который бросает камеры и чинит каждую поломку, а потом возвращается; then — что он делает в караулке."""
+    state = {"job": None, "clock": 0.0}
+
+    def act(hour, waited):
+        app = hour.app
+        if state["job"] is None and hour.job and not app.site.door_closed:
+            state.update(job=hour.job, clock=0.0)
+        if state["job"] is None:
+            app.x, app.y = -15.5, 8.0
+            then(hour, waited)
+            return
+        road, work, place, way = ERRANDS[state["job"]]
+        app.mode = "walk"
+        if state["job"] == "radio":                     # рация в караулке: от неё отходят закрыть дверь
+            close_when_she_knocks(hour, waited)
+        if not app.site.door_closed:
+            state["clock"] += .05
+        app.x, app.y = place if road <= state["clock"] <= road + work else way
+        if state["clock"] >= road + work and state["job"] in hour.broken:
+            hour.repair(state["job"])
+        if state["clock"] >= road * 2 + work:
+            state["job"] = None
+    return act
+
+
 def test_last_hour_cannot_be_won_by_doing_one_thing():
     def stare(hour, waited):
         hour.app.mode, hour.app.channel = "cctv", 3
@@ -389,12 +549,44 @@ def test_last_hour_cannot_be_won_by_doing_one_thing():
     assert not play_hour(hour_app(), stare)
     assert not play_hour(hour_app(), lambda hour, waited: hour.dark or hour.app.site.set_door(True))
     assert not play_hour(hour_app(), close_when_she_knocks)
+    assert not play_hour(hour_app(), follow_on_cameras)                 # одних камер мало: поломки надо чинить
 
 
 def test_last_hour_is_fair_to_attentive_players_and_gets_easier():
     app = hour_app()
-    assert play_hour(app, follow_on_cameras)
-    assert play_hour(hour_app(), close_when_she_knocks, tries=3)
+    assert play_hour(app, worker(follow_on_cameras))
+    assert play_hour(hour_app(), worker(close_when_she_knocks), tries=3)
+
+
+def test_repairs_undo_what_the_breakdown_does():
+    from watch import ROUTE, LastHour
+    app = hour_app()
+    hour = LastHour(app)
+    hour.start()
+    for (at, job), place in zip(hour.params["jobs"], ("phone", "panel", "radio")):
+        hour.clock, hour.node, app.mode = at, 0, "walk"
+        hour.update(.05)
+        assert hour.job == job == place and hour.jammed(1) == (job == "radio")
+        power = hour.power
+        for _ in range(40):
+            hour.wait = 9.0
+            hour.update(.05)
+        lost = power - hour.power
+        assert (lost > 1.5) == (job == "panel")                         # выбитый щит тратит резерв, остальное — нет
+        hour.repair(job)
+        assert hour.job is None and not hour.jammed(1)
+        assert (hour.power > power) == (job == "panel" and power < 100)
+    assert hour.fixed == 3
+    # Пустой пост: игрок в щитовой, она у двери — резерв убывает, но игрок не пойман.
+    app.x, app.y, hour.node, hour.door_wait, power = -3.7, -8.4, ROUTE.index("door"), 0.0, hour.power
+    hour.update(hour.params["door_grace"] + .1)
+    assert app.mode == "walk" and ROUTE[hour.node] == "W" and hour.power < power - hour.params["empty_post"] + 1
+    hour.node, hour.wait = ROUTE.index("W"), 0.0                        # и в комнату к игроку она не заходит
+    app.heading = 90.0
+    hour.update(.05)
+    assert ROUTE[hour.node] == "C1"
+
+
 
 
 def test_camera_holds_her_only_while_the_signal_lasts():
@@ -543,3 +735,180 @@ def test_accidental_q_says_how_to_open_the_shutter():
     app = door_app(-15.0, .5)
     app.press_q()
     assert app.site.door_closed and app.said == [tr("door_shut")]
+
+
+def test_player_cannot_walk_through_furniture():
+    """Ни одна вершина уровня на высоте груди не стоит там, куда игрок может дойти."""
+    import struct
+    from world import floor_z
+    step = .12
+    start = (round(START_POS[0] / step), round(START_POS[1] / step))
+    reach, queue = {start}, deque([start])
+    while queue:
+        x, y = queue.popleft()
+        for cell in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if cell not in reach and walkable(cell[0] * step, cell[1] * step):
+                reach.add(cell)
+                queue.append(cell)
+    raw = (ROOT / "assets/site17.glb").read_bytes()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    model = json.loads(raw[20:20 + size])
+    view = model["bufferViews"][model["accessors"][0]["bufferView"]]
+    begin = 28 + size + view["byteOffset"]
+    inside = set()
+    for x, z, back in struct.iter_unpack("<3f", raw[begin:begin + view["byteLength"]]):
+        y = -back
+        if .5 < z - floor_z(x, y) < 1.4 and (round(x / step), round(y / step)) in reach and walkable(x, y):
+            inside.add((round(x, 1), round(y, 1)))
+    assert not inside
+
+
+def test_old_save_inside_new_furniture_moves_to_free_floor():
+    table = (-17.55, 5.9)
+    assert not walkable(*table)
+    spot = nearest_walkable(*table)
+    assert walkable(*spot) and math.dist(table, spot) < 1.5
+    assert nearest_walkable(-15.0, 0.0) == (-15.0, 0.0)
+
+
+# --- сцены вместо окон с текстом ------------------------------------------------------------
+def scene_app(record):
+    """Игра без окна: сцены, выбор, снимки и финал идут по-настоящему, окон с текстом быть не должно."""
+    from intro import Intro
+
+    class App(StoryFlow):
+        def ask(self, *a, **k):
+            raise AssertionError("окно с текстом")
+
+
+    nothing = lambda *a, **k: None  # noqa: E731
+    app = App()
+    app.log, app.elapsed, app.channel, app.mode = [], 0.0, 1, "walk"
+    app.ui = SimpleNamespace(intro=lambda *a: app.log.append(a[0]), curtain=nothing, dialog=app.ask, buttons=[],
+                             ending=lambda *a: app.log.append(a[0]), rules=lambda lines, option: option[1](),
+                             verdict=lambda *a: setattr(app.ui, "buttons", [act for _, act in a[3]]))
+    app.camera = SimpleNamespace(setPos=nothing, lookAt=nothing, getPos=lambda: (0.0, 0.0, 1.5))
+    app.audio = SimpleNamespace(play=nothing, voice=lambda *a: 0.0, stop_voice=nothing, stop_all_loops=nothing, stop_station=nothing)
+    app.site = SimpleNamespace(lights=SimpleNamespace(flicker=nothing))
+    app.closeup = SimpleNamespace(available=True, open=lambda kind, done, step, **kw: (app.log.append(kind), done()))
+    app.photo = SimpleNamespace(prints={}, aim=lambda key, done: (app.log.append("photo"), done()))
+    app.watch = SimpleNamespace(start=lambda: app.log.append("hour"), active=False)
+    app.hunt = SimpleNamespace(active=False)
+    app.player = SimpleNamespace(shake=nothing)
+    app.open_reel = lambda: app.log.append("reel") or app.advance(app.record.step["correct"])
+    app.page = lambda mode: setattr(app, "mode", mode)
+    app.walk = lambda: app.page("walk")
+    app.select_feed = lambda channel: app.page("cctv")
+    app.save = app.show_chapter = app.menu = app.scare = nothing
+    app.tell = lambda text, seconds=4: app.log.append(text)
+    app.torch, app.record, app.intro = True, record, Intro(app)
+    return app
+
+
+@pytest.mark.parametrize("choices, expected", [((0, 0, 1), "last"), ((1, 0, 0), "normal"), ((0, 1, 0), "breach")])
+def test_short_version_plays_scenes_instead_of_text_windows(choices, expected):
+    app, choices, asked = scene_app(Record.short()), list(choices), 0
+    for _ in range(4000):
+        if app.mode == "ending":
+            break
+        if app.mode == "intro" and app.intro.asking:
+            app.intro.skip()                        # выбор нельзя пропустить клавишей E
+            assert app.intro.asking and len(app.intro.options) == 2
+            app.intro.choose(app.intro.options[choices[asked]][1])
+            asked += 1
+        elif app.mode == "intro":
+            app.intro.update(.25)
+        elif app.mode == "cctv":
+            app.advance()                           # час выдержан (watch.survived)
+        else:
+            app.story_dialog()
+    assert app.mode == "ending" and asked == 3 and ending(app.record.flags) == expected
+    assert "hour" in app.log and app.log[-1] == STORY["endings"][expected][0]
+    assert app.intro.kind == "end-" + expected
+
+
+@pytest.mark.parametrize("wanted, expected", [({"bird", "original", "blank", "testimony"}, "last"), ({"transfer"}, "breach")])
+def test_full_version_has_no_text_windows(wanted, expected):
+    """Вся смена: каждый шаг — задание, снимок, сцена или голос. Окно с текстом роняет тест (App.ask)."""
+    app = scene_app(Record())
+    for _ in range(9000):
+        step, case = app.record.step, app.record.case
+        if app.mode == "ending":
+            break
+        if app.mode == "intro" and app.intro.asking:
+            flags = step.get("flags", [])
+            choice = step.get("correct", next((i for i, flag in enumerate(flags) if flag in wanted), 0))
+            if "correct" in step and app.intro.text != tr("wrong_answer"):
+                app.intro.choose(app.intro.options[choice - 1][1])      # неверный ответ: сцена спрашивает ещё раз
+                assert app.record.step is step and app.intro.asking and app.intro.text == tr("wrong_answer")
+            app.intro.choose(app.intro.options[choice][1])
+        elif app.mode == "intro":
+            app.intro.update(.25)
+        elif app.mode == "dialog":
+            app.ui.buttons[case["correct"]]()
+        elif "hide" in step:
+            app.survive(True)
+        elif app.mode == "cctv" and step.get("watch"):
+            app.advance()
+        elif case:
+            app.interact(app.record.tasks()[0])
+        else:
+            app.story_dialog()
+    assert app.mode == "ending" and ending(app.record.flags) == expected
+    assert app.log.count("photo") == 3 * len(CASES) and app.log.count("rub") == 3
+    shown = " ".join(app.log)
+    assert "line_" not in shown             # на экран не попал ключ строки вместо самой строки
+    for step in NIGHT:                      # строка шага прозвучала: в сцене или поверх обхода
+        key = StoryFlow.line(step)
+        assert tr(key) == key or step["id"] in ("phone-bird", "radio-handover", "log-final") or tr(key) in shown, step["id"]
+
+
+def test_every_step_has_a_short_line_a_scene_or_a_game():
+    from story_flow import SCENES
+    texts = json.loads((ROOT / "data/lang/ui.json").read_text("utf-8"))
+    for step in NIGHT:
+        key = StoryFlow.line(step)
+        special = step["id"] in SCENES or any(k in step for k in ("rules", "watch", "reel", "escape"))
+        assert special or key in texts["kk"], step["id"]
+    for key in (key for key in texts["kk"] if key.startswith("line_")):
+        assert "say-" + key + ".kk" in SOUNDS and max(len(texts[code][key].split()) for code in ("kk", "ru")) <= 10, key
+
+
+def test_evidence_photos_have_short_captions():
+    texts = json.loads((ROOT / "data/lang/ui.json").read_text("utf-8"))
+    for case in CASES:
+        assert len(case["items"]) == 3
+        for item in case["items"]:
+            for code in ("kk", "ru"):
+                assert len(texts[code][f"note_{case['id']}_{item[0]}"].split()) <= 5
+
+
+def test_short_hour_is_faster_but_still_needs_attention():
+    step = NIGHT[STEP_INDEX["last-hour"]]["watch"]
+    short = step["short"]
+    assert short["duration"] == 100 and all(call + 8 < short["duration"] for call in short["calls"])
+    assert set(short["power_drain"]) == set(step["power_drain"])
+    for variant in (step, short):
+        assert [job for _, job in variant["jobs"]] == ["phone", "panel", "radio"]
+        assert variant["jobs"][-1][0] + 20 < variant["duration"]
+
+    def play(act):
+        app = hour_app()
+        app.record.route = SHORT_ROUTE
+        return play_hour(app, act)
+
+    def stare(hour, waited):
+        hour.app.mode, hour.app.channel = "cctv", 3
+    assert play(worker(follow_on_cameras))
+    assert not play(lambda hour, waited: None) and not play(stare) and not play(follow_on_cameras)
+    assert not play(lambda hour, waited: hour.dark or hour.app.site.set_door(True))
+
+
+def test_story_text_has_no_missing_glyphs():
+    """Основной шрифт не знает стрелок: на экране вместо них был пустой квадрат."""
+    allowed = {"tape_footer"}                       # эта строка идёт моноширинным шрифтом
+    for lang, strings in i18n._UI.items():
+        bad = [k for k, v in strings.items() if k not in allowed and any(c in str(v) for c in "→←↑↓")]
+        assert not bad, (lang, bad)
+    source = (ROOT / "closeup_tasks.py").read_text("utf-8")
+    assert '" → "' not in source

@@ -101,9 +101,9 @@ def tool_cart():
     r = begin("tool_cart")
     box((1.27, .75, .05), (0, 0, .93), "paint_gray", .008, 2, name="top")
     box((1.2, .68, .04), (0, 0, .2), "paint_gray", .006, 2, name="shelf")
-    box((.8, .64, .58), (-.2, 0, .55), "paint_green", .008, 2, name="cabinet")
+    box((.8, .64, .58), (-.2, 0, .55), "paint_gray", .008, 2, name="cabinet")
     for i in range(4):
-        box((.74, .012, .12), (-.2, -.325, .3 + i * .14), "paint_green", .004, 1, name="drawer")
+        box((.74, .012, .12), (-.2, -.325, .3 + i * .14), "paint_gray", .004, 1, name="drawer")
         box((.2, .02, .015), (-.2, -.34, .34 + i * .14), "chrome", .003, 1, name="handle")
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -382,7 +382,7 @@ def utility_box_01():
 
 
 def utility_box_02():
-    r = _cabinet("utility_box_02", .92, "paint_green", 2, "")
+    r = _cabinet("utility_box_02", .92, "paint_gray", 2, "")
     text("ЩР", .06, (-.225, -.2142, .76), "stencil")
     text("380 В", .05, (.225, -.2142, .76), "stencil")
     return r
@@ -494,10 +494,10 @@ def modular_industrial_pipes_01():
     _flange((.11, y, .1), .05)
     _flange((.36, y, -.45), .05, "x")
     # вентиль на отводе
-    sphere(.08, (-.21, y, .42), "drum_green", (1.15, 1, 1), 22, "valve body")
+    sphere(.08, (-.21, y, .42), "drum_gray", (1.15, 1, 1), 22, "valve body")
     for q in (-1, 1):
-        cyl(.075, .022, (-.21 + q * .09, y, .42), "drum_green", 22, (0, R(90), 0), .003, "valve collar")
-    cyl(.034, .07, (-.21, y - .09, .42), "drum_green", 18, (R(90), 0, 0), .004, "bonnet")
+        cyl(.075, .022, (-.21 + q * .09, y, .42), "drum_gray", 22, (0, R(90), 0), .003, "valve collar")
+    cyl(.034, .07, (-.21, y - .09, .42), "drum_gray", 18, (R(90), 0, 0), .004, "bonnet")
     cyl(.01, .06, (-.21, y - .15, .42), "chrome", 12, (R(90), 0, 0), name="stem")
     torus(.1, .011, (-.21, y - .165, .42), "paint_red", (R(90), 0, 0), 32, 8, "wheel")
     for i in range(5):

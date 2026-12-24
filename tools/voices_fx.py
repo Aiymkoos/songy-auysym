@@ -1,12 +1,14 @@
 """Шаг 2 из 2: делает из ровной синтезированной речи живые каналы связи.
 
-python tools/voices_fx.py            # tools/voice_raw/*.wav -> assets/voice-*.wav
+python tools/voices_fx.py [kk|ru [имена]]    # tools/voice_raw -> assets: ru — voice-*.wav, kk — *.kk.ogg (нужен ffmpeg)
 
 dispatcher — служебное радио: узкая полоса, мягкая перегрузка, шум эфира, треск, «плывущая» высота;
 phone      — телефонная линия: ещё уже по полосе, лёгкое эхо трубки, редкие щелчки;
 aliya      — голос будто из стены: низкая полоса, густая реверберация, слабый шёпот-двойник;
-echo       — то, что повторяет запись на катушке: длинный хвост и расстроенная копия.
+echo       — то, что повторяет запись на катушке: длинный хвост и расстроенная копия;
+narrator   — рассказчик вступления: голос со старой кассеты, почти без обработки.
 """
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -122,7 +124,79 @@ def echo(x):
     return room(mix, 1.8, .55, damp=2.6) + pink(len(mix), .015)
 
 
-FX = {"dispatcher": dispatcher, "phone": phone, "aliya": aliya, "echo": echo}
+def narrator(x):
+    x = drive(band(x, 110, 7200), 1.1)
+    return room(x + pink(len(x), .006), .5, .10)
+
+
+# Кто говорит строки "say-<ключ>" (остальные читает рассказчик): (чей голос, какой канал).
+SAID = {"line_radio_first": ("dispatcher", "dispatcher"), "line_phone_name": ("phone", "phone"),
+        "line_radio_aliya": ("aliya", "aliya"), "line_manifest_letter": ("aliya", "aliya"), "line_rules_eleven": ("aliya", "aliya"),
+        **{f"where_{place}": ("phone", "phone") for place in ("T", "W", "E", "C", "door")},
+        "scene_call": ("aliya", "phone"), "reply_bird": ("aliya", "phone"), "reply_echo": ("aliya", "echo"),
+        "scene_radio": ("dispatcher", "dispatcher"), "end_breach_3": ("aliya", "echo")}
+FX = {"dispatcher": dispatcher, "phone": phone, "aliya": aliya, "echo": echo, "narrator": narrator}
+
+
+# --- казахская озвучка ----------------------------------------------------------------
+def ogg(name, data, level=-18.5):
+    """Ровняет громкость речи (дБА) и пишет assets/<name>.ogg."""
+    from build_sound import loudness
+    wide = np.interp(np.arange(0, len(data), .5), np.arange(len(data)), data)       # 44,1 кГц для измерения
+    data = data * 10 ** ((level - loudness(wide)) / 20)
+    data = np.where(np.abs(data) > .6, np.sign(data) * (.6 + .3 * np.tanh((np.abs(data) - .6) / .3)), data)
+    pcm = (np.clip(data, -.98, .98) * 32767).astype("<i2").tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "libvorbis",
+                    "-q:a", "5", "-map_metadata", "-1", str(OUT / (name + ".ogg"))], input=pcm, check=True)
+    return data
+
+
+def whisper(x):
+    """Речь превращается в шёпот: шум с огибающими тех же полос, голосовых связок не слышно."""
+    x = np.concatenate([x, np.zeros(int(RATE * .3))])
+    out = np.zeros(len(x))
+    edges = np.geomspace(320, 8500, 19)
+    smooth = np.hanning(int(RATE * .018))
+    for low, high in zip(edges[:-1], edges[1:]):
+        shape = np.convolve(np.abs(band(x, low, high)), smooth / smooth.sum(), "same")
+        out += band(rng.standard_normal(len(x)), low, high) * shape * (low / 900) ** .35
+    return room(out, .9, .28)
+
+
+def reel(phrase):
+    """Катушка Алии: помехи и три удара — из исходной записи, фраза после склейки — казахская."""
+    import json
+    marks = json.loads((OUT / "reel.json").read_text("utf-8"))
+    tape = read(OUT / "original-reel.wav")
+    start = int(marks["voice"] * RATE)
+    n = len(tape) - start
+    t = np.arange(n) / RATE
+    tape[start:] = .017 * rng.uniform(-1, 1, n) + .018 * np.sin(2 * np.pi * 51 * (t + marks["voice"]))
+    phrase = phrase[:n]
+    tape[start:start + len(phrase)] += phrase / np.abs(phrase).max() * .62
+    tail = int(RATE * .12)
+    tape[-tail:] *= np.linspace(1, 0, tail)
+    return tape
+
+
+def kazakh(jobs, only=()):
+    def raw(name):
+        data = read(RAW / (name + ".kk.wav"))
+        loud = np.flatnonzero(np.abs(data) > .02)
+        return data[max(0, loud[0] - int(RATE * .02)):loud[-1] + int(RATE * .12)]     # без тишины по краям
+    for name, kind in jobs + [(p.name[:-7], SAID.get(p.name[4:-7], ("", "narrator"))[1]) for p in sorted(RAW.glob("say-*.kk.wav"))]:
+        if only and name not in only:
+            continue
+        data = FX[kind](raw(name))
+        data = np.concatenate([np.zeros(int(RATE * .25)), data, np.zeros(int(RATE * .35))])
+        ogg(name + ".kk", data)
+        print(f"{name:26} {kind:10} {len(data) / RATE:5.1f} с")
+    if only:
+        return
+    ogg("original-reel.kk", reel(echo(raw("voice-echo"))), -20)
+    ogg("whisper", whisper(raw("whisper")), -26)
+
+
 
 
 def main():
@@ -130,6 +204,8 @@ def main():
     story = json.loads((ROOT / "data" / "night.json").read_text("utf-8"))
     jobs = [(s["voice"], s.get("speaker", "dispatcher")) for s in story["steps"] if s.get("voice")]
     jobs.append(("voice-echo", "echo"))
+    if sys.argv[1:2] != ["ru"]:
+        return kazakh(jobs, sys.argv[2:])
     for name, kind in jobs:
         source = RAW / (name + ".wav")
         if not source.exists():
