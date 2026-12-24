@@ -50,6 +50,16 @@ def verify(a, destination):
         a.repose()
 
     snap("01-menu")
+    for name, show in (("20-controls", lambda: a.controls_page(a.menu)), ("21-map", a.tour_page),
+                       ("22-settings", lambda: a.settings_page(a.menu))):
+        show()
+        a.elapsed += 3
+        a.screens.held = {"W", "SHIFT"}
+        a.screens.tick(.05)
+        snap(name)
+        a.screens.held = set()
+        a.escape()
+        assert a.mode == "menu"
     grid = {(i, j) for i in range(-44, 47) for j in range(-28, 41) if walkable(i / 2, j / 2)}
     routed = 0
 
@@ -118,6 +128,9 @@ def verify(a, destination):
             a.ui.quick()                   # или пропускается клавишей E
         assert a.mode == "walk" and zone(a.x, a.y) == "C"
         a.pause()
+        a.controls_page(a.pause)
+        a.escape()
+        assert a.mode == "pause"
         a.escape()
         assert a.mode == "walk"
         a.toggle_map()

@@ -1,4 +1,4 @@
-"""Интерфейс на DirectGUI: меню, диалоги, HUD, план, пульт CCTV, магнитофон.
+"""Интерфейс на DirectGUI: меню, диалоги, HUD, пульт CCTV, магнитофон.
 
 Каждый экран строится заново в слое self.layer, а clear() удаляет его
 целиком — так не остаётся «висящих» кнопок. Координаты — в системе
@@ -14,6 +14,7 @@ from panda3d.core import CardMaker, LineSegs, PNMImage, Point2, Point3, TextNode
 
 import i18n
 from i18n import tr
+from keycaps import keyed
 from night import ROOT, SITE
 from world import filename
 
@@ -90,7 +91,7 @@ class Display:
              mono=False, name="type", font=None):
         node = TextNode(name)
         node.setFont(font or (self.app.font_m if mono else self.app.font_b if bold else self.app.font))
-        node.setText(s)
+        node.setText(keyed(s))
         node.setTextColor(*color)
         node.setAlign(align)
         if wrap:
@@ -112,6 +113,7 @@ class Display:
     @staticmethod
     def put(node, value):
         """Меняет строку plated(); у пустой строки подложки нет."""
+        value = keyed(value)
         if node is None or node.getText() == value:
             return
         node.setText(value)
@@ -136,6 +138,7 @@ class Display:
         return texture
 
     def btn(self, label, x, z, w, callback, hot=True, h=.102):
+        label = keyed(label)
         button = DirectButton(parent=self.layer, pos=(x, 0, z), relief="flat", pressEffect=0,
                               frameSize=(0, w, -h, 0), frameColor=SLATE,
                               text=(label, label, label, label), text_font=self.app.font_b,
@@ -152,12 +155,12 @@ class Display:
 
     def footer(self, s):
         self.line(-1.59, -.84, 3.18, (.38, .37, .36, 1))
-        self.text(s, -1.59, -.915, .036, FADE, mono=True)
+        self.text(s, -1.57, -.925, .040, FADE, mono=True)
 
     # --- главное меню -------------------------------------------------------------
     def link(self, label, x, z, size, callback, hot=True, w=2.2, font=None):
         """Пункт меню без рамки: просто строка текста, при наведении — тёплая."""
-        font = font or self.app.font
+        font, label = font or self.app.font, keyed(label)
         button = DirectButton(parent=self.layer, pos=(x, 0, z), relief="flat", pressEffect=0,
                               frameColor=(0, 0, 0, 0), frameSize=(-.04, w, -size * .38, size * .98),
                               text=(label, label, label, label), text_font=font, text_align=TextNode.ALeft,
@@ -183,18 +186,20 @@ class Display:
         self.text("АУЫСЫМ", -1.52, .39, .215, PAPER, True)
         self.text(tr("menu_subtitle"), -1.5, .14, .07, AMBER, font=app.font_hand)
         self.text(tr("menu_blurb"), -1.5, .005, .043, FADE, font=app.font_hand)
-        top = -.3
+        top = -.2
         entries = []
         if saved and not saved.finished:
             entries.append((tr("continue"), app.resume_save))
         entries.append((tr("start"), app.request_new))
         entries.append((tr("short"), app.new_short))
+        entries.append((tr("controls_title"), lambda: app.controls_page(app.menu)))
+        entries.append((tr("map_title"), app.tour_page))
         entries.append((tr("settings"), lambda: app.settings_page(back=app.menu)))
         entries.append((tr("quit"), app.quit))
         for i, (label, fn) in enumerate(entries):
             self.text(f"{i + 1:02}", -1.55, top - .005, .033, BLOOD, mono=True)
-            self.link(label, -1.42, top, .066, fn, w=1.5)
-            top -= .125 if len(entries) < 5 else .112
+            self.link(label, -1.42, top, .062, fn, w=1.5)
+            top -= .108 if len(entries) < 7 else .095
         name = i18n.LANGUAGE_NAMES[i18n.current]
         self.link(name, 1.14, .9, .045, app.toggle_language, False, w=.64, font=app.font_m)
         self.text(tr("menu_footer"), -1.58, -.915, .036, FADE, mono=True)
@@ -245,7 +250,7 @@ class Display:
                 else:
                     self.btn(f"{i + 1}   {label}", -1.6 + i * 1.63, -.76, 1.57, act, h=.12)
         else:
-            self.text("[ E ]   " + tr("skip"), 1.68, .9, .036, FADE, align=TextNode.ARight, mono=True)
+            self.text("[E]   " + tr("skip"), 1.68, .9, .036, FADE, align=TextNode.ARight, mono=True)
         for i in range(total if total > 1 else 0):
             self.rect(-1.68 + i * .075, .925, .055, .008, AMBER if i <= index else (.3, .3, .31, 1))
         self.veil = self.rect(-3, .84, 6, 1.46, (0, 0, 0, 1))
@@ -289,7 +294,7 @@ class Display:
         self.finder = framed, message
         for part in self.brackets:
             part["frameColor"] = AMBER if framed else FADE
-        self.sub.setText(message or tr("photo_shoot" if framed else "photo_aim"))
+        self.sub.setText(keyed(message or tr("photo_shoot" if framed else "photo_aim")))
 
     def polaroid(self, texture, caption, x, z, width, tilt=0.0):
         """Карточка моментального снимка; x, z — середина верхнего края."""
@@ -396,7 +401,8 @@ class Display:
     def show_keys(self, visible):
         for node in getattr(self, "keybar", []):
             if isinstance(node, TextNode):
-                node.setText(tr("hud_keys") if visible else "")
+                self.put(node, tr("hud_keys") if visible else "")
+                node.clearCard()
             elif node is not None:
                 node.show() if visible else node.hide()
 
@@ -413,7 +419,7 @@ class Display:
         self.stamina.hide()
         # Подсказка по клавишам нужна только в начале смены, потом экран чистый.
         self.keybar = [self.rect(-1.77, -.89, 3.54, .12, (.02, .04, .04, .85)),
-                       self.text(tr("hud_keys"), -1.67, -.957, .036, FADE, mono=True)]
+                       self.text(tr("hud_keys"), 0, -.965, .041, PAPER, align=TextNode.ACenter)]
         # Карточка главы (появляется при смене главы) и маркер цели.
         back = CardMaker("card back")
         back.setFrame(-1.5, 1.5, .04, .66)
@@ -492,52 +498,6 @@ class Display:
         self.hint = self.plated("", 0, -.60, .046, FADE, True, align=TextNode.ACenter)
         self.put(self.hint, tr("hiding_leave"))
 
-    # --- план объекта ------------------------------------------------------------------
-    def map(self):
-        app = self.app
-        self.shade()
-        self.text(tr("map_title"), -1.58, .76, .10, PAPER, True)
-        self.text(tr("map_round", time=app.record.chapter[1]), -1.58, .61, .042, STEEL, mono=True)
-        scale = .047
-
-        def xy(x, y):
-            return -.57 + x * scale, -.09 + y * .033
-
-        def area(xa, xb, ya, yb, name):
-            px, pz = xy(xa, yb)
-            self.rect(px, pz, (xb - xa) * scale, (yb - ya) * .033, (.105, .103, .108, 1))
-            cx, cz = xy((xa + xb) / 2, (ya + yb) / 2)
-            self.text(name, cx, cz - .013, .03, FADE, align=TextNode.ACenter, mono=True, wrap=(xb - xa) * scale)
-
-        area(-22, 23, -2, 2, tr("map_corridor"))
-        for key, name, xa, xb, ya, yb, door, side in SITE["rooms"]:
-            area(xa, xb, ya, yb, tr("map_basement") if key == "T" else name.upper())
-            x, z = xy(door, 2 if side == "north" else -2)
-            self.rect(x - .067, z + .011, .134, .022, STEEL)
-        self.rect(.62, .58, 1.05, 1.22, INK)
-        self.text(tr("map_points"), .70, .47, .042, STEEL, mono=True)
-        names = {room[0]: room[1] for room in SITE["rooms"]}
-        for i, key in enumerate(app.record.tasks(), 1):
-            name, x, y, _, room = SITE["stations"][key]
-            px, pz = xy(x, y)
-            self.rect(px - .034, pz + .034, .068, .068, AMBER)
-            self.text(str(i), px, pz - .020, .045, INK, True, align=TextNode.ACenter)
-            z = .31 - (i - 1) * .28
-            self.text(f"{i:02}   " + names.get(room, i18n.corridor_name()).upper(), .70, z, .035, AMBER, mono=True)
-            self.text(name, .70, z - .075, .050, PAPER, wrap=.90)
-        px, pz = xy(app.x, app.y)
-        h = math.radians(app.heading)
-        v = (-math.sin(h), math.cos(h) * .033 / scale)
-        edge = LineSegs()
-        edge.setColor(*STEEL)
-        edge.setThickness(3)
-        for j, (u, w) in enumerate(((0, .061), (-.027, -.024), (0, -.007), (.027, -.024), (0, .061))):
-            (edge.moveTo if j == 0 else edge.drawTo)(px + u * v[1] + w * v[0], -.022, pz - u * v[0] + w * v[1])
-        self.layer.attachNewNode(edge.create())
-        self.text(tr("map_arrow"), -1.58, -.72, .044, STEEL)
-        self.btn(tr("map_close"), .98, -.78, .62, app.walk)
-        self.text(tr("map_doors"), -1.58, -.88, .04, FADE)
-
     # --- пульт видеонаблюдения ---------------------------------------------------------
     def cameras(self):
         app = self.app
@@ -566,12 +526,12 @@ class Display:
             self.reticle = self.layer.find("**/reticle")
         if app.site.reference[i]:
             label = tr("to_live") if app.reference_view else tr("to_reference")
-            self.btn("R   " + label, .94, -.19, .70, app.compare_feed, False)
+            self.btn("[R]  " + label, .94, -.19, .70, app.compare_feed, False)
         if not app.reference_view:
-            self.btn("E   " + tr("fix_frame"), .94, -.31, .70, app.inspect_feed, False)
+            self.btn("[E]  " + tr("fix_frame"), .94, -.31, .70, app.inspect_feed, False)
         self.btn(tr("leave_console"), .94, -.42, .70, app.walk, False)
         if app.watch.active:
-            label = "Q   " + (tr("door_closed") if app.site.door_closed else tr("door_open")).capitalize()
+            label = "[Q]  " + (tr("door_closed") if app.site.door_closed else tr("door_open")).capitalize()
             self.btn(label, .94, -.56, .70, app.toggle_door, False)
             self.watch_status = self.text(app.watch.status(), -1.56, -.735, .04, AMBER, mono=True)
             self.signal = self.plated("", -.395, .02, .09, PAPER, True, align=TextNode.ACenter)

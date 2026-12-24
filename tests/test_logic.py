@@ -20,6 +20,7 @@ from audio import MUSIC, SPATIAL, VARIANT, sound_files  # noqa: E402
 from night import (CASES, NIGHT, SET, SHORT_ROUTE, SITE, START_POS, STEP_INDEX, STORY, Record, ending,  # noqa: E402
                    nearest_walkable, walkable, zone)
 from i18n import tr  # noqa: E402
+from keycaps import ROLE, TOKEN  # noqa: E402
 from settings import Settings  # noqa: E402
 from story_flow import StoryFlow  # noqa: E402
 
@@ -906,9 +907,55 @@ def test_short_hour_is_faster_but_still_needs_attention():
 
 def test_story_text_has_no_missing_glyphs():
     """Основной шрифт не знает стрелок: на экране вместо них был пустой квадрат."""
-    allowed = {"tape_footer"}                       # эта строка идёт моноширинным шрифтом
-    for lang, strings in i18n._UI.items():
-        bad = [k for k, v in strings.items() if k not in allowed and any(c in str(v) for c in "→←↑↓")]
+    for lang, strings in i18n._UI.items():          # стрелки-клавиши [←] становятся рисунками, их не считаем
+        bad = [k for k, v in strings.items() if any(c in TOKEN.sub("", str(v)) for c in "→←↑↓")]
         assert not bad, (lang, bad)
     source = (ROOT / "closeup_tasks.py").read_text("utf-8")
     assert '" → "' not in source
+
+
+# --- экраны управления, карты и настроек ----------------------------------------------
+def test_every_key_in_hints_has_a_picture():
+    """[E], [SHIFT] в строках становятся рисунками: неизвестная клавиша осталась бы текстом в скобках."""
+    for lang, strings in i18n._UI.items():
+        for key, value in strings.items():
+            for token in re.findall(r"\[ ?([A-Z0-9–←→↑↓]+) ?\]", str(value)):
+                assert token in ROLE or token in ("LMB", "WHEEL", "MOUSE"), (lang, key, token)
+
+
+def test_controls_screen_explains_every_coloured_key():
+    from screens import KEYBOARD, LEGEND, MEANING
+    names = [name for _, row in KEYBOARD for name in row.split()] + ["SPACE", "↑", "←", "↓", "→"]
+    coloured = {name for name in names if name in ROLE}
+    assert coloured <= set(MEANING), coloured - set(MEANING)
+    for role, title, items in LEGEND:
+        for keys, text in items:
+            assert tr(text) != text
+            assert all(ROLE[key] == role for key in keys.split()), keys
+
+
+def test_map_route_is_straight_and_does_not_cross_walls():
+    from screens import straighten
+    from threat import clear_line, detour
+    start, goal = (-15.0, 5.0), (18.5, 11.0)
+    path = straighten([start, *detour(start, goal, 30000), goal], clear_line)
+    assert path[0] == start and path[-1] == goal
+    assert 3 <= len(path) <= 16
+    assert all(clear_line(*a, *b) for a, b in zip(path, path[1:]))
+
+
+def test_map_picture_covers_every_room():
+    from screens import MAP_BOX
+    x0, x1, y0, y1 = MAP_BOX
+    for _, _, xa, xb, ya, yb, _, _ in SITE["rooms"]:
+        assert x0 < xa < xb < x1 and y0 < ya < yb < y1
+    assert (ROOT / "assets/map.jpg").stat().st_size > 50_000
+
+
+def test_settings_rows_have_names_explanations_and_steps():
+    from screens import steps_of
+    for step, steps in steps_of(Settings()).values():
+        assert 0 <= step < steps
+    for key in ("language", "volume", "sensitivity", "fov", "brightness", "screen", "smooth", "subtitles", "marker"):
+        for prefix in ("set_", "about_"):
+            assert tr(prefix + key) != prefix + key

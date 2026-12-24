@@ -49,8 +49,8 @@ def t(key, **values):
 
 
 say({
-    "controls": ("ТЫШҚАН — ұстау, бұрау, тарту     ДӨҢГЕЛЕК — жақындату     ESC — шегіну",
-                 "МЫШЬ — взять, повернуть, потянуть     КОЛЕСО — приблизить     ESC — отойти"),
+    "controls": ("[LMB] ұстау, бұрау, тарту      [WHEEL] жақындату      [ESC] шегіну",
+                 "[LMB] взять, повернуть, потянуть      [WHEEL] приблизить      [ESC] отойти"),
     "done": ("Тексерілді", "Проверено"),
     "found": ("Байқалғаны", "Замечено"),
 })
@@ -776,7 +776,7 @@ class Closeup(DirectObject):
         self.found_title = ui.text(t("found").upper() if self.stage.facts else "", 1.02, .95, .032, AMBER, mono=True)
         self.hover_text = ui.plated("", 0, -.72, .048, AMBER, True, align=TextNode.ACenter)
         self.notice = ui.plated("", 0, -.84, .044, PAPER, align=TextNode.ACenter, wrap=2.6)
-        ui.text(t("controls"), 0, -.95, .03, FADE, mono=True, align=TextNode.ACenter)
+        ui.text(t("controls"), 0, -.955, .038, FADE, align=TextNode.ACenter)
         self.curtain = ui.rect(-4, 2.5, 8, 5, (0, 0, 0, 1))
         self.refresh()
 

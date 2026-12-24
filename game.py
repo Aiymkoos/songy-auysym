@@ -10,7 +10,7 @@ LastShift объединяет части игры:
     StoryFlow, Console (примеси) — сюжет, пульт CCTV и магнитофон.
 
 Состояние экрана хранится в self.mode:
-    menu, walk, dialog, confirm, notes, entry, map, pause, settings,
+    menu, walk, dialog, confirm, notes, entry, map, controls, pause, settings,
     cctv, reel, hide, photo, caught, ending.
 """
 import math
@@ -32,6 +32,7 @@ from interface import ALERT, AMBER, PAPER, Display
 from night import ROOT, SITE, Record, ending, read, under_shutter, zone
 from photo import Photo
 from player import Player
+from screens import Screens, steps_of
 from settings import (BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS, Settings, next_value)
 from story_flow import StoryFlow
 from threat import Hunt
@@ -47,6 +48,7 @@ FONTS = {      # сначала шрифты из assets/fonts (кириллиц
 }
 MOVE_KEYS = ("w", "a", "s", "d", "arrow_left", "arrow_right", "arrow_up", "arrow_down")
 FOCUS_DISTANCE = 3.25
+PREVIEW_SPOT = (-11.2, 3.6, 1.62, 22, -3)      # вид на караулку в окне настроек, открытых из меню
 AUDIO_MIX = .7          # общий запас громкости: 100% в настройках = 70% сигнала
 NIGHT_THEME, NIGHT_SILENCE = 66.0, 50.0     # обход: сколько секунд звучит музыка и сколько после неё тихо
 
@@ -97,6 +99,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.caption, self.caption_until = "", 0.0
         self.save_warned = False
         self.settings_back = None
+        self.page_back = None        # куда вернуться с экрана управления и карты
         self.rng = random.Random(23)
         # Подсистемы.
         self.audio = Audio(self)
@@ -112,6 +115,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.card_text = None
         self.events = ScriptedEvents(self)
         self.ui = Display(self)
+        self.screens = Screens(self)
         self.audio.loop("rain", .3, (-21.7, 0, 1.6))
         self.exitFunc = self.on_exit
         self.bind()
@@ -282,6 +286,8 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.pause()
         elif mode == "settings":
             (self.settings_back or self.pause)()
+        elif mode in ("controls", "map") and self.page_back:
+            self.page_back()
         elif mode == "ending":
             self.menu()
         elif mode == "caught":
@@ -307,10 +313,11 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def toggle_map(self):
         if self.mode == "walk" and not self.hunt.active:
+            self.page_back = self.walk
             self.page("map")
-            self.ui.map()
+            self.screens.plan(self.walk)
         elif self.mode == "map":
-            self.walk()
+            self.page_back()
 
     def toggle_notes(self):
         if self.mode == "walk" and not self.hunt.active:
@@ -381,12 +388,14 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.page("pause")
         self.save()
         short = bool(self.record.route)
-        self.ui.dialog(tr("pause_kind"), tr("pause_title"), tr("short_pause" if short else "pause_body"),
-                       [(tr("resume"), self.walk), (tr("settings"), lambda: self.settings_page(self.pause)),
+        keys = tr("hud_keys").rsplit("    ", 1)[0]          # без последней: из паузы и так выходят ESC
+        self.ui.dialog(tr("pause_kind"), tr("pause_title"), tr("short_pause" if short else "pause_body") + "\n\n" + keys,
+                       [(tr("resume"), self.walk), (tr("controls_title"), lambda: self.controls_page(self.pause)),
+                        (tr("settings"), lambda: self.settings_page(self.pause)),
                         (tr("to_menu" if short else "save_quit"), self.menu)])
 
     def settings_page(self, back=None):
-        """Настройки: каждая кнопка переключает значение по кругу."""
+        """Настройки: каждая строка переключает значение по кругу, слева видно, что изменилось."""
         self.settings_back = back or self.settings_back or self.pause
         s = self.settings
 
@@ -427,20 +436,33 @@ class LastShift(StoryFlow, Console, ShowBase):
         def marker():
             s.objective_marker = not s.objective_marker
         on_off = {True: tr("on"), False: tr("off")}
-        options = [
-            (tr("set_language", value=i18n.LANGUAGE_NAMES[i18n.current]), change(language)),
-            (tr("set_volume", value=int(s.volume * 100)), change(volume)),
-            (tr("set_sensitivity", value=f"{s.sensitivity:.2f}"), change(sensitivity)),
-            (tr("set_fov", value=s.fov), change(fov)),
-            (tr("set_brightness", value=int(s.brightness * 100)), change(brightness)),
-            (tr("set_screen", value=tr("screen_full") if s.fullscreen else tr("screen_window")), change(screen)),
-            (tr("set_smooth", value=on_off[s.smooth_mouse]), change(smooth)),
-            (tr("set_subtitles", value=on_off[s.subtitles]), change(subtitles)),
-            (tr("set_marker", value=on_off[s.objective_marker]), change(marker)),
-            (tr("back"), lambda: self.settings_back()),
-        ]
+        steps = steps_of(s)
+        rows = [("language", i18n.LANGUAGE_NAMES[i18n.current], 0, 1, change(language)),
+                ("volume", f"{s.volume * 100:.0f}%", *steps["volume"], change(volume)),
+                ("sensitivity", f"{s.sensitivity:.2f}", *steps["sensitivity"], change(sensitivity)),
+                ("fov", f"{s.fov}°", *steps["fov"], change(fov)),
+                ("brightness", f"{s.brightness * 100:.0f}%", *steps["brightness"], change(brightness)),
+                ("screen", tr("screen_full") if s.fullscreen else tr("screen_window"), 0, 1, change(screen)),
+                ("smooth", on_off[s.smooth_mouse], 0, 1, change(smooth)),
+                ("subtitles", on_off[s.subtitles], 0, 1, change(subtitles)),
+                ("marker", on_off[s.objective_marker], 0, 1, change(marker))]
         self.page("settings")
-        self.ui.dialog(tr("settings_kind"), tr("settings_title"), tr("settings_body"), options, small=True)
+        if self.settings_back == self.menu:             # на картинке слева — караулка, а не тёмный коридор
+            self.camera.setPos(*PREVIEW_SPOT[:3])
+            self.camera.setHpr(*PREVIEW_SPOT[3:], 0)
+        self.screens.settings(rows, self.settings_back)
+
+    def controls_page(self, back):
+        """Клавиатура и мышь: какая клавиша что делает."""
+        self.page_back = back
+        self.page("controls")
+        self.screens.controls(back)
+
+    def tour_page(self):
+        """Карта объекта из меню: помещения, камеры и путь Сменщицы."""
+        self.page_back = self.menu
+        self.page("map")
+        self.screens.plan(self.menu, tour=True)
 
     def apply_settings(self):
         s = self.settings
@@ -554,7 +576,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.ui.show_marker(self.marker() if self.settings.objective_marker and not self.hunt.active else None)
         self.ui.show_keys(len(self.record.past()) < 2)
         self.target = self.focus_station()
-        self.ui.put(self.ui.hint, "[ E ]   " + SITE["stations"][self.target][0] if self.target else "")
+        self.ui.put(self.ui.hint, "[E]   " + SITE["stations"][self.target][0] if self.target else "")
         self.ui.put(self.ui.sub, self.current_line())
         self.ui.put(self.ui.act, self.watch.key_hint())
         self.ui.show_stamina(self.player.stamina, self.player.winded)
@@ -609,6 +631,8 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.intro.update(dt)
         elif self.mode == "photo":
             self.photo.update(dt)
+        elif self.mode in ("controls", "map"):
+            self.screens.tick(dt)
         self.ui.reveal(dt)
         self.events.update(dt, self.mode == "walk")
         self.torch_level = self.torch_flicker()
@@ -674,11 +698,13 @@ class LastShift(StoryFlow, Console, ShowBase):
         mode = self.mode
         if mode == "ending" or (mode == "intro" and self.record.finished):
             return "end-" + ending(self.record.flags), 1.0
-        if mode in ("menu", "confirm") or (mode == "intro" and self.intro.kind in ("full", "short")) or (mode == "settings" and self.settings_back == self.menu):
+        if mode in ("menu", "confirm") or (mode == "intro" and self.intro.kind in ("full", "short")) or (
+                mode == "settings" and self.settings_back == self.menu) or (
+                mode in ("controls", "map") and self.page_back == self.menu):
             return "music-menu", .9
         if mode in ("reel", "caught"):       # запись слушают в тишине
             return None, 0.0
-        paused = .4 if mode in ("pause", "settings", "map", "notes", "entry") else 1.0
+        paused = .4 if mode in ("pause", "settings", "controls", "map", "notes", "entry") else 1.0
         if self.hunt.active:
             return "music-chase", (.35 if mode == "hide" else 1.0) * paused
         if self.watch.active:
