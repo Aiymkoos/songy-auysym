@@ -105,6 +105,7 @@ void main(){
         bool rusty = tint.r > tint.g * 1.5;
         vec4 nr = rusty ? texture(rust_nr, at) : texture(metal_nr, at);
         vec3 d = rusty ? detail(rust_d, at) : detail(metal_d, at);
+        d = mix(vec3(dot(d, vec3(.3, .6, .1))), d, rusty ? 1. : .35);   // без бирюзового налёта
         albedo = tint * mix(vec3(1.), d, .8);
         N = normalize(mix(n, plane_normal(n, nr.rgb*2. - 1.), .6));
         gloss = (1. - nr.a) * (rusty ? .3 : .7);

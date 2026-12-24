@@ -764,11 +764,11 @@ class Closeup(DirectObject):
 
     # --- интерфейс -------------------------------------------------------------------------
     def hud(self):
-        from interface import AMBER, FADE, MINT, PAPER
+        from interface import AMBER, FADE, STEEL, PAPER
         ui = self.app.ui
         ui.rect(-1.75, .96, 1.3, .235, (.018, .036, .037, .86))
         ui.rect(-1.75, .96, .015, .235, AMBER)
-        ui.text(self.stage.title.upper(), -1.68, .875, .042, MINT, mono=True)
+        ui.text(self.stage.title.upper(), -1.68, .875, .042, STEEL, mono=True)
         self.goal_text = ui.text(self.stage.goal, -1.68, .8, .04, PAPER, wrap=1.2)
         self.fact_nodes = []
         for i in range(len(self.stage.facts)):
@@ -781,12 +781,12 @@ class Closeup(DirectObject):
         self.refresh()
 
     def refresh(self):
-        from interface import FADE, MINT
+        from interface import FADE, STEEL
         if not self.stage:
             return
         for node, (key, text, done) in zip(self.fact_nodes, self.stage.facts):
             node.setText(("•  " if done else "·  ") + (text if done else "· · ·"))
-            node.setTextColor(*(MINT if done else FADE))
+            node.setTextColor(*(STEEL if done else FADE))
 
     def message(self, text, seconds=2.6):
         self.app.ui.put(self.notice, text)

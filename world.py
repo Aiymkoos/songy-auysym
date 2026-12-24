@@ -446,7 +446,7 @@ class Site:
             buffer = app.win.makeTextureBuffer("CCTV " + str(i), 384, 240, texture)
             if not buffer:
                 raise RuntimeError("Не удалось создать видеобуфер CCTV.")
-            buffer.setClearColor((.012, .018, .02, 1))
+            buffer.setClearColor((.015, .016, .02, 1))
             texture.setMinfilter(Texture.FTLinearMipmapLinear)
             cam = app.makeCamera(buffer, scene=app.render, camName="CAM" + str(i))
             cam.reparentTo(app.render)

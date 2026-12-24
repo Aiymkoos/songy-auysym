@@ -51,7 +51,7 @@ float site_gloss(vec3 N, vec3 L, vec3 V, float gloss){
 // spec — сумма бликов, lamp_near — яркость ближайшей потолочной лампы (-1, если её нет рядом).
 vec3 site_light(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec, out float lamp_near){
     float t = site_tone(N);
-    vec3 light = vec3(.5, .58, .64) * ambient * t * 1.8;
+    vec3 light = vec3(.54, .56, .63) * ambient * t * 1.8;
     spec = vec3(0.);
     lamp_near = -1.;
     for(int i = 0; i < 24; i++){
@@ -117,5 +117,5 @@ vec3 site_darkness(vec3 color, vec3 P, vec3 eye){
     vec3 over = max(color - .72, 0.);
     color = min(color, .72) + .28 * (1. - exp(-over / .28));
     float haze = 1. - exp(-.032 * length(P - eye));
-    return mix(color, vec3(.030, .045, .052), haze);
+    return mix(color, vec3(.036, .037, .045), haze);
 }

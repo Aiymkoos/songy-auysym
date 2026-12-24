@@ -160,10 +160,10 @@ class StoryFlow:
         ui.shade()
         rows = list(reversed(self.record.notes))
         max_page = max(0, (len(rows) - 1) // 6)
-        from interface import FADE, MINT, PAPER
+        from interface import FADE, STEEL, PAPER
         ui.text(tr("notes_title"), -1.58, .73, .105, PAPER, True)
         ui.text(tr("sheet", page=page + 1, total=max_page + 1) + "      " + self.record.chapter[2].upper(),
-                -1.58, .54, .045, MINT, mono=True)
+                -1.58, .54, .045, STEEL, mono=True)
         for i, (title, body) in enumerate(rows[page * 6:page * 6 + 6]):
             ui.btn(title, -1.55, .42 - .145 * i, 3.08, lambda t=title, b=body: self.note(t, b, page))
         if not rows:

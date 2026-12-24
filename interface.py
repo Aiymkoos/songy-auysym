@@ -16,11 +16,11 @@ import i18n
 from i18n import tr
 from night import ROOT, SITE
 
-INK = (.037, .061, .063, 1)
-SLATE = (.082, .119, .119, 1)
-MINT = (.45, .84, .72, 1)
+INK = (.045, .047, .053, 1)
+SLATE = (.096, .100, .110, 1)
+STEEL = (.68, .77, .84, 1)
 PAPER = (.91, .91, .82, 1)
-FADE = (.65, .72, .67, 1)
+FADE = (.69, .70, .69, 1)
 AMBER = (.99, .68, .32, 1)
 BLOOD = (.86, .22, .16, 1)
 ALERT = (1., .45, .33, 1)
@@ -78,7 +78,7 @@ class Display:
         self.frames.append(frame)
         return frame
 
-    def line(self, x, z, w, color=MINT):
+    def line(self, x, z, w, color=STEEL):
         return self.rect(x, z, w, .006, color)
 
     def text(self, s, x, z, size=.055, color=PAPER, bold=False, wrap=None, align=TextNode.ALeft,
@@ -134,7 +134,7 @@ class Display:
                               frameSize=(0, w, -h, 0), frameColor=SLATE,
                               text=(label, label, label, label), text_font=self.app.font_b,
                               text_align=TextNode.ALeft, text_scale=.042, text_pos=(.055, -h * .64),
-                              text_fg=PAPER, text1_fg=AMBER, text2_fg=MINT,
+                              text_fg=PAPER, text1_fg=AMBER, text2_fg=STEEL,
                               rolloverSound=None, clickSound=None, command=callback)
         self.button_nodes.append(button)
         if hot:
@@ -207,7 +207,7 @@ class Display:
         self.shade()
         stock = (.84, .81, .69, 1) if paper else INK
         printed = (.12, .16, .145, 1) if paper else PAPER
-        accent = (.48, .19, .105, 1) if paper else MINT
+        accent = (.48, .19, .105, 1) if paper else STEEL
         if paper:
             self.rect(-1.29, .815, 2.64, 1.66, (.32, .29, .23, 1))
         self.rect(-1.32, .84, 2.64, 1.66, stock)
@@ -254,7 +254,7 @@ class Display:
     def hud(self):
         self.rect(-1.75, .96, 1.71, .265, (.018, .036, .037, .86))
         self.rect(-1.75, .96, .015, .265, AMBER)
-        self.header = self.text("", -1.68, .87, .04, MINT, mono=True)
+        self.header = self.text("", -1.68, .87, .04, STEEL, mono=True)
         self.body = self.text("", -1.68, .775, .046, PAPER, wrap=1.56)
         self.text("·", 0, -.017, .068, PAPER, align=TextNode.ACenter)
         self.hint = self.plated("", 0, -.60, .051, AMBER, True, align=TextNode.ACenter)
@@ -347,7 +347,7 @@ class Display:
         app = self.app
         self.shade()
         self.text(tr("map_title"), -1.58, .76, .10, PAPER, True)
-        self.text(tr("map_round", time=app.record.chapter[1]), -1.58, .61, .042, MINT, mono=True)
+        self.text(tr("map_round", time=app.record.chapter[1]), -1.58, .61, .042, STEEL, mono=True)
         scale = .047
 
         def xy(x, y):
@@ -363,9 +363,9 @@ class Display:
         for key, name, xa, xb, ya, yb, door, side in SITE["rooms"]:
             area(xa, xb, ya, yb, tr("map_basement") if key == "T" else name.upper())
             x, z = xy(door, 2 if side == "north" else -2)
-            self.rect(x - .067, z + .011, .134, .022, MINT)
+            self.rect(x - .067, z + .011, .134, .022, STEEL)
         self.rect(.62, .58, 1.05, 1.22, INK)
-        self.text(tr("map_points"), .70, .47, .042, MINT, mono=True)
+        self.text(tr("map_points"), .70, .47, .042, STEEL, mono=True)
         names = {room[0]: room[1] for room in SITE["rooms"]}
         for i, key in enumerate(app.record.tasks(), 1):
             name, x, y, _, room = SITE["stations"][key]
@@ -379,12 +379,12 @@ class Display:
         h = math.radians(app.heading)
         v = (-math.sin(h), math.cos(h) * .033 / scale)
         edge = LineSegs()
-        edge.setColor(*MINT)
+        edge.setColor(*STEEL)
         edge.setThickness(3)
         for j, (u, w) in enumerate(((0, .061), (-.027, -.024), (0, -.007), (.027, -.024), (0, .061))):
             (edge.moveTo if j == 0 else edge.drawTo)(px + u * v[1] + w * v[0], -.022, pz - u * v[0] + w * v[1])
         self.layer.attachNewNode(edge.create())
-        self.text(tr("map_arrow"), -1.58, -.72, .044, MINT)
+        self.text(tr("map_arrow"), -1.58, -.72, .044, STEEL)
         self.btn(tr("map_close"), .98, -.78, .62, app.walk)
         self.text(tr("map_doors"), -1.58, -.88, .04, FADE)
 
@@ -399,7 +399,7 @@ class Display:
         if app.reference_view:
             app.video.setTexture(app.site.reference[i], 2)
         self.text(tr("cctv_title"), -1.63, .80, .078, PAPER, True)
-        self.text(tr("channels"), .96, .59, .041, MINT, mono=True)
+        self.text(tr("channels"), .96, .59, .041, STEEL, mono=True)
         for j, (num, name, _, _) in enumerate(SITE["cameras"]):
             self.btn(num + "   " + name, .94, .49 - j * .16, .70, lambda n=j: app.select_feed(n), False)
         if app.reference_view:
@@ -407,7 +407,7 @@ class Display:
         else:
             source = tr("source_frozen") if app.frozen else tr("source_live")
         # Картинка камеры светлая: надписи поверх неё — на тёмной подложке.
-        self.put(self.plated("", -1.56, .60, .044, MINT, mono=True), tr("camera_label", n=i + 1, source=source))
+        self.put(self.plated("", -1.56, .60, .044, STEEL, mono=True), tr("camera_label", n=i + 1, source=source))
         self.scan_hint = None
         if app.record.step.get("ghost") == i and not app.reference_view:
             self.scan_hint = self.plated("", -.39, -.60, .042, AMBER, True, align=TextNode.ACenter)
@@ -434,12 +434,12 @@ class Display:
         app = self.app
         self.shade()
         self.rect(-1.60, .83, 3.20, 1.55, INK)
-        self.text(tr("lab"), -1.45, .68, .041, MINT, mono=True)
+        self.text(tr("lab"), -1.45, .68, .041, STEEL, mono=True)
         self.text(tr("last_minute"), -1.47, .46, .11, PAPER, True)
         self.rect(-1.47, .34, 2.94, .49, (.031, .076, .071, 1))
         trace = LineSegs()
         trace.setThickness(2)
-        trace.setColor(*MINT)
+        trace.setColor(*STEEL)
         wave = app.reel["envelope"]
         for i, amp in enumerate(wave):
             x = -1.44 + 2.88 * i / (len(wave) - 1)
@@ -451,7 +451,7 @@ class Display:
             x = -1.44 + 2.88 * second / app.reel["duration"]
             self.text(f"{second:02d}", x, -.126, .031, FADE, mono=True)
         self.tape_cursor = self.rect(-1.44, .33, .008, .48, AMBER)
-        self.tape_time = self.text("", -1.44, -.25, .049, MINT, mono=True)
+        self.tape_time = self.text("", -1.44, -.25, .049, STEEL, mono=True)
         self.tape_instruction = tr("tape_instruction")
         self.tape_feedback = self.text(self.tape_instruction, -1.44, -.393, .052, PAPER, wrap=2.87)
         self.btn(tr("play_pause"), -1.44, -.54, .72, app.still, False)

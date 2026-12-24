@@ -56,7 +56,7 @@ class LastShift(StoryFlow, Console, ShowBase):
     def __init__(self, profile=None, language=None):
         ShowBase.__init__(self)
         self.disableMouse()
-        self.setBackgroundColor(.012, .018, .02, 1)
+        self.setBackgroundColor(.015, .016, .02, 1)
         self.camLens.setNearFar(.06, 95)
         self.profile = profile or profile_folder()
         self.settings = Settings.load(self.profile / "settings.json")
