@@ -11,7 +11,7 @@ LastShift объединяет части игры:
 
 Состояние экрана хранится в self.mode:
     menu, walk, dialog, confirm, notes, entry, map, controls, pause, settings,
-    cctv, reel, hide, photo, caught, ending.
+    cctv, reel, hide, photo, caught, ending, endings.
 """
 import math
 import os
@@ -199,7 +199,7 @@ class LastShift(StoryFlow, Console, ShowBase):
 
     def on_exit(self):
         """Окно закрывают крестиком — сохраняем смену, если она идёт."""
-        if self.mode not in ("menu", "ending") and not self.record.finished:
+        if self.mode not in ("menu", "ending", "endings") and not self.record.finished:
             self.save()
         self.settings.save(self.profile / "settings.json")
 
@@ -289,14 +289,14 @@ class LastShift(StoryFlow, Console, ShowBase):
         elif mode in ("controls", "map") and self.page_back:
             self.page_back()
         elif mode == "ending":
-            self.menu()
+            self.leave_ending()
         elif mode == "caught":
             self.retry()
         elif mode == "hide":
             self.hunt.leave_locker()
         elif mode == "closeup":
             self.closeup.abort()
-        elif mode == "confirm":
+        elif mode in ("confirm", "endings"):
             self.menu()
         elif mode == "menu":
             pass
@@ -307,7 +307,7 @@ class LastShift(StoryFlow, Console, ShowBase):
             else:
                 self.intro.skip()
         elif mode == "dialog" and self.record.finished:
-            self.menu()
+            self.leave_ending()
         else:
             self.walk()
 
@@ -359,6 +359,9 @@ class LastShift(StoryFlow, Console, ShowBase):
             self.watch.stop()
         self.site.phantom.vanish(quietly=True)
         self.intro.kind = None
+        self.gallery = False
+        if self.record.finished:                        # после финала в коридоре снова обычный свет
+            self.record = Record()
         self.page("menu")
         self.saved = Record.load(self.slot)
         self.ui.menu(self.saved)
@@ -698,7 +701,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         mode = self.mode
         if mode == "ending" or (mode == "intro" and self.record.finished):
             return "end-" + ending(self.record.flags), 1.0
-        if mode in ("menu", "confirm") or (mode == "intro" and self.intro.kind in ("full", "short")) or (
+        if mode in ("menu", "confirm", "endings") or (mode == "intro" and self.intro.kind in ("full", "short")) or (
                 mode == "settings" and self.settings_back == self.menu) or (
                 mode in ("controls", "map") and self.page_back == self.menu):
             return "music-menu", .9

@@ -192,6 +192,7 @@ class Display:
             entries.append((tr("continue"), app.resume_save))
         entries.append((tr("start"), app.request_new))
         entries.append((tr("short"), app.new_short))
+        entries.append((tr("endings_title"), app.endings_page))
         entries.append((tr("controls_title"), lambda: app.controls_page(app.menu)))
         entries.append((tr("map_title"), app.tour_page))
         entries.append((tr("settings"), lambda: app.settings_page(back=app.menu)))
@@ -199,7 +200,7 @@ class Display:
         for i, (label, fn) in enumerate(entries):
             self.text(f"{i + 1:02}", -1.55, top - .005, .033, BLOOD, mono=True)
             self.link(label, -1.42, top, .062, fn, w=1.5)
-            top -= .108 if len(entries) < 7 else .095
+            top -= .095 if len(entries) < 8 else .084
         name = i18n.LANGUAGE_NAMES[i18n.current]
         self.link(name, 1.14, .9, .045, app.toggle_language, False, w=.64, font=app.font_m)
         self.text(tr("menu_footer"), -1.58, -.915, .036, FADE, mono=True)

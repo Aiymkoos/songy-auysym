@@ -772,6 +772,29 @@ def test_old_save_inside_new_furniture_moves_to_free_floor():
     assert nearest_walkable(-15.0, 0.0) == (-15.0, 0.0)
 
 
+def test_endings_screen_opens_every_ending_at_once():
+    from night import ENDING_CHOICES
+    assert set(ENDING_CHOICES) == set(STORY["endings"])
+    steps = {step["id"]: step for step in NIGHT}
+    for key, choices in ENDING_CHOICES.items():
+        record = Record.finale(key)
+        assert record.finished and record.route and ending(record.flags) == key
+        assert all(steps[step]["opts"][choice] for step, choice in choices.items())     # подпись на карточке
+        assert (ROOT / f"assets/ending-{key}.jpg").stat().st_size > 20_000
+
+
+def test_ending_opened_from_menu_returns_to_the_choice():
+    app = scene_app(Record())
+    app.audio.stop_all_loops = app.site.lights.reset = lambda *a: None
+    app.screens = SimpleNamespace(endings=lambda back, play: app.log.append("choice"))
+    app.play_ending("breach")
+    assert app.mode == "intro" and app.intro.kind == "end-breach"
+    app.intro.skip()
+    assert app.mode == "ending"
+    app.leave_ending()
+    assert app.mode == "endings" and app.log[-1] == "choice"
+
+
 # --- сцены вместо окон с текстом ------------------------------------------------------------
 def scene_app(record):
     """Игра без окна: сцены, выбор, снимки и финал идут по-настоящему, окон с текстом быть не должно."""

@@ -12,7 +12,7 @@ import re
 
 from i18n import tr
 from intro import look_at
-from night import NIGHT, SITE, STORY, Record, ending, nearest_walkable
+from night import NIGHT, SITE, START_POS, STORY, Record, ending, nearest_walkable
 
 ENDING_ORDER = ("normal", "breach", "last")
 # Шаги, у которых есть своя сцена (intro.SHOTS); остальные показывают взгляд на предмет (intro.look_at).
@@ -23,6 +23,8 @@ REPLIES = {"phone-bird": ("say-reply_bird", "say-reply_echo")}      # ответ
 
 
 class StoryFlow:
+    gallery = False         # финал открыт с экрана «Концовки»: после него — обратно к выбору
+
     # --- начало и продолжение смены ----------------------------------------------
     def request_new(self):
         if self.saved and not self.saved.finished:
@@ -343,6 +345,23 @@ class StoryFlow:
         self.advance(note=tr("escaped_account") if escaped else self.record.narration(step))
         self.say_line(step)
 
+    def endings_page(self):
+        """Из меню: три концовки, любую можно посмотреть сразу."""
+        self.page("endings")
+        self.screens.endings(self.menu, self.play_ending)
+
+    def play_ending(self, key):
+        """Сцена финала без прохождения; сохранение полной смены не меняется."""
+        self.record = Record.finale(key)
+        self.x, self.y = START_POS[:2]
+        self.fear = 0.0
+        self.site.lights.reset()
+        self.gallery = True
+        self.show_ending()
+
+    def leave_ending(self):
+        (self.endings_page if self.gallery else self.menu)()
+
     def show_ending(self):
         key = ending(self.record.flags)
         self.audio.stop_voice()
@@ -358,4 +377,4 @@ class StoryFlow:
             self.page("ending")
             self.ui.dialog(tr("ending_kind", name=subtitle.upper()), title, text, [(tr("return"), lambda: self.ending_title(key))])
         self.ui.ending(title, subtitle, tr("ending_footer", n=ENDING_ORDER.index(key) + 1),
-                       (tr("to_menu"), self.menu), (tr("ending_story"), story))
+                       (tr("endings_more" if self.gallery else "to_menu"), self.leave_ending), (tr("ending_story"), story))

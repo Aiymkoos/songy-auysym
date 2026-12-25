@@ -14,7 +14,7 @@ from pathlib import Path
 from panda3d.core import Filename, Vec3
 
 import i18n
-from night import NIGHT, SITE, START_POS, STORY, Record, ending, walkable, zone
+from night import ENDING_CHOICES, NIGHT, SITE, START_POS, STORY, Record, ending, walkable, zone
 from watch import ROUTE
 
 FAVOURITE = {
@@ -60,6 +60,17 @@ def verify(a, destination):
         a.screens.held = set()
         a.escape()
         assert a.mode == "menu"
+    a.endings_page()                                            # каждая концовка открывается сразу из меню
+    snap("23-endings")
+    for i, route in enumerate(ENDING_CHOICES):
+        a.number(i)
+        assert a.mode == "intro" and a.intro.kind == "end-" + route and ending(a.record.flags) == route
+        a.ui.quick()
+        assert a.mode == "ending"
+        a.escape()
+        assert a.mode == "endings"
+    a.escape()
+    assert a.mode == "menu" and not a.record.finished
     grid = {(i, j) for i in range(-44, 47) for j in range(-28, 41) if walkable(i / 2, j / 2)}
     routed = 0
 

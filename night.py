@@ -42,6 +42,10 @@ START_POS = [-20.6, 0.15, -90.0, 0.0]   # у проходной, лицом в �
 SHORT_ROUTE = [STEP_INDEX[key] for key in
                ("feed-ghost-warehouse", "phone-bird", "board-second", "last-hour", "radio-handover", "log-final", "exit")]
 SHORT_FLAGS = ["original"]              # катушка с записью уже у игрока (об этом говорит брифинг)
+# Ответы короткой версии, которые ведут к каждому финалу (экран «Концовки»).
+ENDING_CHOICES = {"normal": {"phone-bird": 1, "radio-handover": 0, "log-final": 0},
+                  "breach": {"radio-handover": 1},
+                  "last": {"phone-bird": 0, "radio-handover": 0, "log-final": 1}}
 
 
 def ending(flags):
@@ -79,6 +83,14 @@ class Record:
         record.route = SHORT_ROUTE
         record.index = SHORT_ROUTE[0]
         record.flags = list(SHORT_FLAGS)
+        return record
+
+    @classmethod
+    def finale(cls, key):
+        """Короткая смена, доведённая до финала key: концовку можно показать без прохождения."""
+        record = cls.short()
+        while not record.finished:
+            record.advance(ENDING_CHOICES[key].get(record.step["id"], 0))
         return record
 
     def past(self):

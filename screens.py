@@ -1,8 +1,9 @@
-"""Наглядные экраны: управление, карта объекта и настройки.
+"""Наглядные экраны: управление, карта объекта, концовки и настройки.
 
 - управление — клавиатура и мышь; нажатая клавиша загорается и подписывается;
 - карта — вид сверху на настоящую сцену (assets/map.jpg, tools/make_map.py):
   из меню это обзор объекта, во время смены — план с маршрутом к цели;
+- концовки — три финала, каждый можно посмотреть сразу;
 - настройки — слева живая картинка игры, на которой сразу видно, что меняет параметр.
 
 Координаты записаны в точках кадра 1920×1080, q() переводит их в координаты интерфейса.
@@ -15,7 +16,7 @@ from panda3d.core import KeyboardButton, MouseButton, TextNode, Texture
 import i18n
 from i18n import tr
 from keycaps import ACT, CREAM, DARK, MOVE, PLAIN, POST, ROLE, ROLES, disc, fan, mesh, plate, ribbon
-from night import ROOT, SITE, zone
+from night import ENDING_CHOICES, NIGHT, ROOT, SITE, STORY, zone
 from settings import BRIGHTNESS_STEPS, FOV_STEPS, SENSITIVITY_STEPS, VOLUME_STEPS
 
 MAP_BOX = (-22.6, 23.6, -12.6, 18.2)            # xmin, xmax, ymin, ymax сцены на assets/map.jpg
@@ -335,6 +336,36 @@ class Screens(DirectObject):
             y = 868 + i * 48
             disc(self.app.ui.layer, *q(1342, y), .017, color)
             self.label(tr(text), 1390, y + 9, .036, SOFT, wrap=.8)
+
+    # --- концовки ---------------------------------------------------------------------------------
+    def endings(self, back, play):
+        """Три карточки: кадр финала, название и ответы, которые к нему ведут."""
+        ui = self.app.ui
+        ui.rect(-4, 2.5, 8, 5, BACK)
+        self.reset()
+        self.head("endings_tag", "endings_title", back)
+        self.label(tr("endings_hint"), 1792, 164, .042, SOFT, align=TextNode.ARight)
+        steps = {step["id"]: step for step in NIGHT}
+        for i, (key, choices) in enumerate(ENDING_CHOICES.items()):
+            x, y, w, high = 128 + i * 568, 236, 528, 297
+            button = ui.btn("", *q(x, y), w / 540, lambda key=key: play(key), h=720 / 540)
+            button["frameColor"] = (ROW, WINE, (.2, .13, .13, 1), ROW)
+            left, top = q(x, y)
+            right, low = left + w / 540, top - high / 540
+            picture = mesh(ui.layer, [(left, top), (left, low), (right, low), (right, top)],
+                           [(0, 1, 2), (0, 2, 3)], [(0, 1), (0, 0), (1, 0), (1, 1)], "ending picture")
+            texture = self.app.loader.loadTexture(filename_of(f"ending-{key}.jpg"))
+            texture.setMinfilter(Texture.FTLinearMipmapLinear)
+            picture.setTexture(texture)
+            title, subtitle, _ = STORY["endings"][key]
+            self.key(str(i + 1), x + 24, y + high + 28, 60, 64)
+            self.label(title, x + 104, y + high + 56, .064, CREAM, True)
+            self.label(subtitle, x + 104, y + high + 94, .042, ACT_INK)
+            self.label(tr("endings_how"), x + 24, y + high + 160, .036, SOFT, mono=True)
+            line = y + high + 206
+            for step, choice in choices.items():
+                text = self.label("–  " + steps[step]["opts"][choice].rstrip("."), x + 24, line, .043, CREAM, wrap=(w - 48) / 540)
+                line += text.getNumRows() * 32 + 16
 
     # --- настройки ------------------------------------------------------------------------------
     def settings(self, rows, back):
