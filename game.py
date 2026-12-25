@@ -88,6 +88,7 @@ class LastShift(StoryFlow, Console, ShowBase):
         self.reference_view = False
         self.feed_notice = ""
         self.scan_x, self.scan_z = -1.45, .55
+        self.scan_mouse = self.scan_seen = None
         self.video = None
         self.reel = read("assets/reel.json")
         self.reel_head = 0.0

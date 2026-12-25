@@ -3,7 +3,8 @@
 Console — «примесь» к главному классу LastShift.
 
 Пульт: 4 канала (1–4), стоп-кадр (пробел), сравнение с эталонным кадром
-23:40 (R) и отметка фигуры на изображении (щелчок мышью или стрелки + E).
+23:40 (R) и отметка фигуры на изображении. Прицел идёт за мышью (или за стрелками);
+отмечают щелчком, клавишей E или кнопкой «Зафиксировать».
 Попадание проверяется по проекции фигуры камерой: от ног до головы.
 
 Магнитофон: запись «последней минуты» — нужно поставить срез после
@@ -16,7 +17,8 @@ from night import SITE, STORY
 
 VIDEO_RECT = (-1.64, .85, -.67, .70)     # левый, правый, нижний, верхний край картинки на пульте
 RETICLE_START = (-1.45, .48)              # прицел в углу кадра
-HIT_WIDTH = .085
+HIT_WIDTH = .1
+SCAN_MEMORY = 4.0                         # с: навели на фигуру и повели мышь к кнопке — всё ещё попадание
 
 
 class Console:
@@ -28,6 +30,7 @@ class Console:
         self.reference_view = False
         self.feed_notice = ""
         self.scan_x, self.scan_z = RETICLE_START
+        self.scan_mouse = self.scan_seen = None
         self.page("cctv")
         self.ui.cameras()
 
@@ -68,23 +71,42 @@ class Console:
         (_, feet), (x, z), (_, head) = marks
         return x, z, feet, head
 
+    def on_figure(self):
+        """Стоит ли прицел на фигуре."""
+        figure = self.figure_on_screen()
+        return bool(figure and abs(self.scan_x - figure[0]) < HIT_WIDTH
+                    and figure[2] - .03 < self.scan_z < figure[3] + .03)
+
+    def pointer(self):
+        """Мышь в координатах интерфейса; None — её нет в окне."""
+        watcher = self.mouseWatcherNode
+        if not (watcher and watcher.hasMouse()):
+            return None
+        mouse, scale = watcher.getMouse(), self.ui.root.getSx()
+        return mouse.x * self.getAspectRatio() / scale, mouse.y / scale
+
     def scan_tick(self, dt):
-        """Наведение прицела стрелками."""
+        """Прицел идёт за мышью; без мыши его двигают стрелками."""
         if self.reference_view or self.record.step.get("ghost") != self.channel:
             return
         keys = self.keys
         left, right, bottom, top = VIDEO_RECT
+        mouse = self.pointer()
+        if mouse and mouse != self.scan_mouse and left < mouse[0] < right and bottom < mouse[1] < top:
+            self.scan_x, self.scan_z = mouse
+        self.scan_mouse = mouse
         self.scan_x = max(left + .04, min(right - .03, self.scan_x + dt * (keys.get("arrow_right", 0) - keys.get("arrow_left", 0))))
         self.scan_z = max(bottom + .03, min(top - .03, self.scan_z + dt * (keys.get("arrow_up", 0) - keys.get("arrow_down", 0))))
         if getattr(self.ui, "reticle", None) and not self.ui.reticle.isEmpty():
             self.ui.reticle.setPos(self.scan_x, -.015, self.scan_z)
+        if self.on_figure():
+            self.scan_seen = self.elapsed
 
     def mark_mouse(self):
-        if not (self.mouseWatcherNode and self.mouseWatcherNode.hasMouse()):
+        mouse = self.pointer()
+        if not mouse:
             return
-        mouse = self.mouseWatcherNode.getMouse()
-        scale = self.ui.root.getSx()
-        x, z = mouse.x * self.getAspectRatio() / scale, mouse.y / scale
+        x, z = mouse
         if self.mode == "reel":
             if -1.44 <= x <= 1.44 and -.15 < z < .34:
                 self.transport(False)
@@ -107,9 +129,8 @@ class Console:
         record = self.record
         if not record.case and record.step["st"] == "feed" + str(self.channel):
             if record.step.get("ghost") == self.channel:
-                figure = self.figure_on_screen()
-                hit = figure and abs(self.scan_x - figure[0]) < HIT_WIDTH and figure[2] - .03 < self.scan_z < figure[3] + .03
-                if not hit:
+                recent = self.scan_seen is not None and self.elapsed - self.scan_seen < SCAN_MEMORY
+                if not recent and not self.on_figure():
                     self.audio.play("static", .35)
                     self.feed_notice = tr("frames_match")
                     if self.ui.scan_hint:

@@ -795,6 +795,49 @@ def test_ending_opened_from_menu_returns_to_the_choice():
     assert app.mode == "endings" and app.log[-1] == "choice"
 
 
+def camera_console(mouse):
+    """Пульт на складе: фигура в центре кадра, мышь — в точке mouse."""
+    from console import Console
+
+    class App(Console):
+        def figure_on_screen(self):
+            return 0.0, 0.0, -.2, .2
+
+        def pointer(self):
+            return self.spot
+    app, nothing = App(), lambda *a, **k: None
+    app.spot, app.elapsed, app.keys, app.channel = mouse, 0.0, {}, 1
+    app.reference_view, app.record = False, Record.short()
+    app.scan_x, app.scan_z, app.scan_mouse, app.scan_seen = -1.45, .48, None, None
+    app.audio, app.ui, app.marked = SimpleNamespace(play=nothing), SimpleNamespace(scan_hint=None), []
+    app.mode, app.story_dialog = "cctv", lambda: app.marked.append(1)
+    return app
+
+
+def test_camera_frame_follows_the_mouse():
+    app = camera_console((-1.2, .4))
+    app.scan_tick(.03)
+    app.inspect_feed()
+    assert not app.marked and app.feed_notice           # мимо фигуры
+    app.spot = (.02, .05)
+    app.scan_tick(.03)
+    app.inspect_feed()                                  # навели и нажали E
+    assert app.marked == [1]
+
+
+def test_figure_can_be_marked_with_the_button_beside_the_picture():
+    app = camera_console((.02, .05))
+    app.scan_tick(.03)
+    for app.spot in ((.5, -.1), (.8, -.3), (1.2, -.35)):        # мышь уходит из кадра к кнопке
+        app.elapsed += .4
+        app.scan_tick(.03)
+    app.inspect_feed()
+    assert app.marked == [1]
+    app.elapsed += 10                                   # давно не наводили
+    app.inspect_feed()
+    assert app.marked == [1]
+
+
 # --- сцены вместо окон с текстом ------------------------------------------------------------
 def scene_app(record):
     """Игра без окна: сцены, выбор, снимки и финал идут по-настоящему, окон с текстом быть не должно."""
